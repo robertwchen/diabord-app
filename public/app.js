@@ -156,7 +156,7 @@ const adder = (hint, to, id = 'nt') => `<form class="new" data-to="${to}"><b>+</
 
 /** Shown until Photos has been asked for. Nothing is asked before you click. */
 const isNew = () => access === 'undetermined' && !db.videos.length;
-const LOGO = `<svg viewBox="8 8 84 84" width="92" height="92" aria-hidden="true"><defs><linearGradient id="cup"><stop offset="0" stop-color="#967aca" stop-opacity=".82"/><stop offset="1" stop-color="#967aca" stop-opacity=".54"/></linearGradient><g id="half"><path fill="url(#cup)" d="M4-5.5C8-7 9.5-24 24-24V24C9.5 24 8 7 4 5.5z"/><rect x="25.4" y="-25" width="3.6" height="50" rx="1.8" fill="#967aca" fill-opacity=".92"/></g></defs>
+const LOGO = `<svg viewBox="8 8 84 84" width="92" height="92" aria-hidden="true"><defs><linearGradient id="cup"><stop offset="0" stop-color="#967aca" stop-opacity=".86"/><stop offset="1" stop-color="#967aca" stop-opacity=".62"/></linearGradient><path id="half" fill="url(#cup)" d="M4-5.5C8-7 9.5-25 25-25h1.5a2.5 2.5 0 0 1 2.5 2.5v45a2.5 2.5 0 0 1-2.5 2.5H25C9.5 25 8 7 4 5.5z"/></defs>
   <rect x="10.5" y="10.5" width="79" height="79" rx="17.5" fill="#fff" stroke="#e3e6eb"/><use href="#half" x="50" y="56"/><use href="#half" transform="translate(50 56) scale(-1 1)"/><path fill="#8c949e" d="M45.5 52.4h9v7.2h-9z"/><path d="M41 15l8 45h2l8-45" fill="none" stroke="#40454d" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 const folderName = (f) => f.split(/[\\/]/).filter(Boolean).slice(/icloud photos[\\/]photos$/i.test(f) ? -2 : -1)[0] ?? f; // “iCloud Photos”, not its folder “Photos”.
 const andList = (l) => new Intl.ListFormat('en-US').format(l);

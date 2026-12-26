@@ -1,4 +1,4 @@
-// Draws the app icon: a see-through lilac diabolo on its string.
+// Draws the app icon: a see-through lilac diabolo on its string. The first screen draws the same one: LOGO in public/app.js.
 import AppKit
 
 let lilac: UInt32 = 0x967ACA, white: UInt32 = 0xFFFFFF
@@ -9,7 +9,7 @@ func box(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ corner: Double) -
   CGPath(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerWidth: corner, cornerHeight: corner, transform: nil)
 }
 
-/// The picture, 100 by 100. A bearing diabolo from the side: two deep round cups, a rim on each, and a short metal axle resting on the string.
+/// The picture, 100 by 100. A bearing diabolo from the side: two deep round cups, each one solid shape up to the rim, and a short metal axle resting on the string.
 func draw(_ g: CGContext, tile: Bool = true) {
   func fill(_ p: CGPath, _ c: CGColor) { g.addPath(p); g.setFillColor(c); g.fillPath() }
   func stroke(_ p: CGPath, _ c: CGColor, _ width: Double) { g.addPath(p); g.setStrokeColor(c); g.setLineWidth(width); g.setLineJoin(.round); g.setLineCap(.round); g.strokePath() }
@@ -21,14 +21,14 @@ func draw(_ g: CGContext, tile: Bool = true) {
   for s in [-1.0, 1.0] {
     func p(_ x: Double, _ up: Double) -> CGPoint { CGPoint(x: 50 + s * x, y: y + up) }
     let wall = CGMutablePath()
-    wall.move(to: p(4, 5.5)); wall.addCurve(to: p(24, 24), control1: p(8, 7), control2: p(9.5, 24))
-    wall.addLine(to: p(24, -24)); wall.addCurve(to: p(4, -5.5), control1: p(9.5, -24), control2: p(8, -7)); wall.closeSubpath()
+    wall.move(to: p(4, 5.5)); wall.addCurve(to: p(25, 25), control1: p(8, 7), control2: p(9.5, 25))
+    wall.addArc(tangent1End: p(29, 25), tangent2End: p(29, 0), radius: 2.5); wall.addArc(tangent1End: p(29, -25), tangent2End: p(25, -25), radius: 2.5)
+    wall.addLine(to: p(25, -25)); wall.addCurve(to: p(4, -5.5), control1: p(9.5, -25), control2: p(8, -7)); wall.closeSubpath()
     // The cup lets light through, a little more toward the rim. A darker middle would make the axle look wide.
     g.saveGState(); g.addPath(wall); g.clip()
-    let fade = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: [color(lilac, 0.82), color(lilac, 0.54)] as CFArray, locations: [0, 1])!
-    g.drawLinearGradient(fade, start: p(4, 0), end: p(24, 0), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+    let fade = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: [color(lilac, 0.86), color(lilac, 0.62)] as CFArray, locations: [0, 1])!
+    g.drawLinearGradient(fade, start: p(4, 0), end: p(29, 0), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
     g.restoreGState()
-    fill(box(s > 0 ? 75.4 : 21, y - 25, 3.6, 50, 1.8), color(lilac, 0.92)) // The gap before it is the white line.
   }
   fill(CGPath(rect: CGRect(x: 45.5, y: y - 3.6, width: 9, height: 7.2), transform: nil), color(0x8C949E)) // On top of the cups, so its ends stay sharp.
   let string = CGMutablePath()
