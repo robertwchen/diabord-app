@@ -1,14 +1,14 @@
-// Talks to the part of Diabord.app that holds the macOS Photos permission (app/photos.swift).
+// Talks to the part of Diabord that can see your videos: on a Mac the one with the Photos permission (app/photos.swift), on Windows the one that reads your folders (windows/videos.js).
 import http from 'node:http';
 
 /** Takes where that part listens and its password, as { port, token }. */
 export function connectPhotos({ port, token }) {
-  function request(url, { method = 'GET', headers = {}, timeout = 15000, signal } = {}) {
+  function request(url, { method = 'GET', headers = {}, timeout = 15000, signal, body } = {}) {
     return new Promise((ok, fail) => {
       const r = http.request({ host: '127.0.0.1', port, path: url, method, signal, agent: false, headers: { ...headers, 'X-Diabord-Token': token } }, ok);
       r.setTimeout(timeout, () => r.destroy(new Error('Photos took too long')));
       r.on('error', fail);
-      r.end();
+      r.end(body && JSON.stringify(body));
     });
   }
 
@@ -45,7 +45,7 @@ export function connectPhotos({ port, token }) {
   return {
     status, day, can,
     ask: () => json('/ask', { method: 'POST' }), // Has macOS ask you. What you chose is in status().
-    all: async (signal) => (await get('/all', { timeout: 60e3, signal })).videos.map((v) => tidy(v)), // Newest first.
+    all: async (signal) => (await get('/all', { timeout: 10 * 60e3, signal })).videos.map((v) => tidy(v)), // Newest first.
     shared: (ids, signal) => lookUp('/shared', ids, signal), // This Mac's IDs to the ones all your devices know…
     here: (ids, signal) => lookUp('/here', ids, signal),     // …and back.
     async days(list) {
@@ -55,5 +55,11 @@ export function connectPhotos({ port, token }) {
     },
     media: (url, headers, signal) => request(url, { headers, signal, timeout: 15 * 60e3 }), // A long iCloud video can take minutes.
     addToAlbum: (id) => get('/album/add?id=' + encodeURIComponent(id), { method: 'POST' }),
+    // Only on Windows:
+    rate: async (files, signal) => (await get('/rate', { method: 'POST', body: { files }, timeout: 10 * 60e3, signal })).scores,
+    folders: () => get('/folders'), // { folders, away: videos that are only in the cloud, unseen: ones this PC can't show }
+    addFolder: () => get('/folders/add', { method: 'POST', body: {}, timeout: 60 * 60e3 }), // Waits until you picked one.
+    removeFolder: (folder) => get('/folders/remove', { method: 'POST', body: { folder }, timeout: 10 * 60e3 }),
+    open: (id) => get('/open?id=' + encodeURIComponent(id), { method: 'POST' }), // In the PC's own player.
   };
 }

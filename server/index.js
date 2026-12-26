@@ -1,4 +1,4 @@
-// Diabord's local server. Reachable only from this Mac, and only with the key that Diabord.app makes each time it opens.
+// Diabord's local server. Reachable only from this computer, and only with the key that the Diabord app makes each time it opens.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { DATA, openStore, bringData, BadRequest, today } from './db.js';
+import { DATA, PC, openStore, bringData, BadRequest, today } from './db.js';
 import { connectPhotos } from './photos.js';
 import { findNew, score } from './finder.js';
 
@@ -40,7 +40,7 @@ async function youtubeTitle(link) {
   } catch { return ''; }
 }
 
-export function createServer({ dir, port, photos, key = randomBytes(32).toString('hex'), album = true, albumDelay = 15000, rate, hold = 20e3, pace = 1000, backupEvery = 5 * 60e3,
+export function createServer({ dir, port, photos, key = randomBytes(32).toString('hex'), album = !PC, albumDelay = 15000, rate, hold = 20e3, pace = 1000, backupEvery = 5 * 60e3,
   oldest = '2000-01-01' /* Where scrolling back through Photos stops. */ }) {
   const store = openStore(dir);
   const backup = () => { try { store.backup(); } catch (e) { console.error('Backup:', e.message); } };
@@ -67,10 +67,10 @@ export function createServer({ dir, port, photos, key = randomBytes(32).toString
       more: only asks how the last search is going, and never starts another. */
   async function look(more) {
     const status = await photos.status();
-    if (!photos.can(status)) return { photos: status, added: 0 };
+    if (!photos.can(status)) return { photos: status, added: 0, ...(PC && status !== 'unavailable' && { places: await photos.folders() }) };
     const mine = more && last ? last : (looking ??= search());
     await Promise.race([mine.over, wait(pace)]);
-    return { photos: status, added: mine.added, total: mine.total, ...(looking === mine && { looking: { done: mine.done, of: mine.of } }) };
+    return { photos: status, added: mine.added, total: mine.total, ...(PC && { places: await photos.folders() }), ...(looking === mine && { looking: { done: mine.done, of: mine.of } }) };
   }
   function search() {
     const so = { done: 0, of: 0, added: 0, total: 0 };
@@ -153,11 +153,14 @@ export function createServer({ dir, port, photos, key = randomBytes(32).toString
         if (p === '/api/video/add') {
           if (!DAY.test(b.day ?? '')) return json({ error: 'pick a day' }, 400);
           const v = (await photos.day(b.day)).find((x) => x.id === b.photo);
-          if (!v) return json({ error: 'that video isn’t in Photos' }, 400);
+          if (!v) return json({ error: `that video isn’t in ${PC ? 'your folders' : 'Photos'}` }, 400);
           store.addVideo(v, true); store.act('video/show', { photos: [v.id] });
           return json({ state: store.state() });
         }
-        if (p === '/api/data/show') { execFile('/usr/bin/open', ['-R', store.file]); return json({}); }
+        if (p === '/api/data/show') { if (PC) execFile('explorer.exe', [`/select,"${store.file}"`], { windowsVerbatimArguments: true }, () => {}); else execFile('/usr/bin/open', ['-R', store.file]); return json({}); }
+        if (PC && p === '/api/folders/add') { await photos.addFolder(); return json({ places: await photos.folders() }); }
+        if (PC && p === '/api/folders/remove') { await photos.removeFolder(String(b.folder)); return json({ places: await photos.folders() }); }
+        if (PC && p === '/api/video/open') { await photos.open(String(b.photo)); return json({}); }
         if (p === '/api/photos/settings') { execFile('/usr/bin/open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_Photos']); return json({}); }
         if (p === '/api/trick/add' && b.link && !b.en && !b.trick) {
           const id = youtubeId(b.link), had = id && store.state().tricks.find((t) => youtubeId(t.link) === id);
@@ -171,10 +174,10 @@ export function createServer({ dir, port, photos, key = randomBytes(32).toString
       if (Object.hasOwn(FILES, p)) {
         const f = FILES[p];
         let body = fs.readFileSync(path.join(PUBLIC, f));
-        if (p === '/') body = String(body).replace('data-theme="auto"', `data-theme="${store.settings().theme}"`); // Right from the first moment, without a flash.
+        if (p === '/') body = String(body).replace('data-theme="auto"', `data-theme="${store.settings().theme}"${PC ? ' data-on="windows"' : ''}`); // Right from the first moment, without a flash.
         return send(200, MIME[f.split('.')[1]], body);
       }
-      if (p === '/api/state') return json({ ...store.state(), photos: await photos.status() });
+      if (p === '/api/state') return json({ ...store.state(), photos: await photos.status(), ...(PC && { places: await photos.folders().catch(() => null) }) });
       // Every video in Photos, newest first, a piece at a time: from day `from` back to the day before `next`.
       if (p === '/api/library') {
         let from = u.searchParams.get('from') || today();
@@ -235,13 +238,14 @@ export function createServer({ dir, port, photos, key = randomBytes(32).toString
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  // Diabord.app starts this. It writes one line: the page's key, the way to Photos and where the finder is. That way no other program can read them.
+  // The Diabord app starts this. It writes one line: the page's key, the way to your videos and, on a Mac, where the finder is. That way no other program can read them.
   // The answer is one line too: the port, or what went wrong. When the app is gone its end of the pipe closes, and this quits.
   const env = process.env, lines = createInterface({ input: process.stdin }), answer = (o, then) => process.stdout.write(JSON.stringify(o) + '\n', then);
   try {
     const { key, photos, finder } = JSON.parse((await once(lines, 'line'))[0]);
-    if (!env.DIABORD_DATA) bringData(path.resolve(import.meta.dirname, '../data'), DATA);
-    const app = createServer({ dir: DATA, port: Number(env.DIABORD_PORT ?? 47830), key, album: env.DIABORD_ALBUM !== 'off', photos: connectPhotos(photos), rate: (files) => score(finder, files) });
+    if (!env.DIABORD_DATA && !PC) bringData(path.resolve(import.meta.dirname, '../data'), DATA);
+    const link = connectPhotos(photos);
+    const app = createServer({ dir: DATA, port: Number(env.DIABORD_PORT ?? 47830), key, album: !PC && env.DIABORD_ALBUM !== 'off', photos: link, rate: finder ? (files) => score(finder, files) : link.rate });
     let closing = false;
     const quit = async () => { if (closing) return; closing = true; await app.close(); process.exit(0); };
     process.on('SIGTERM', quit).on('SIGINT', quit);

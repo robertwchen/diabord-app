@@ -9,7 +9,7 @@
 :root[data-theme=light] { color-scheme: light; } :root[data-theme=dark] { color-scheme: dark; } /* Picked in Settings. */
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "PingFang TC", "Microsoft JhengHei UI", "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
 button, input, textarea { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; }
 button { cursor: pointer; text-align: left; } button:disabled { opacity: .4; cursor: default; }
 input, textarea { width: 100%; outline: 0; resize: none; }
@@ -119,6 +119,7 @@ summary::before { content: "›"; color: var(--mute); width: 10px; transition: r
 
 /* Settings */
 .set { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 28px; align-items: center; padding: 13px 0; } .set + .set { border-top: 1px solid var(--line); } .set b { font-weight: 500; } .set .s { max-width: 54ch; }
+.folder { padding: 4px 0; } .set + .folder { border-top: 0; } .set.folder p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: none; direction: rtl; text-align: left; } .folder .x { opacity: 1; }
 .themes { display: flex; flex-wrap: wrap; gap: 18px; padding: 14px 0 6px; } .themes button { font-size: 13px; text-align: center; border-radius: 10px; } .themes [aria-pressed=true] { font-weight: 600; }
 .window { display: flex; width: 138px; height: 88px; border-radius: 9px; overflow: hidden; margin-bottom: 7px; box-shadow: 0 0 0 1px var(--line); } .themes [aria-pressed=true] .window { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4.5px var(--blue); }
 .sheet { flex: 1; display: grid; grid-template-columns: 30% 1fr; background: var(--bg); overflow: hidden; } .sheet > i { background: var(--side); } .sheet > span { padding: 13px 10px; }

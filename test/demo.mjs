@@ -1,4 +1,5 @@
 // Diabord with made-up videos, to look around without Photos: npm run demo. Runs anywhere Node does. Nothing is kept.
+import './on-mac.js'; // Its made-up videos are in a made-up Photos.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

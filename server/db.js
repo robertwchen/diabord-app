@@ -1,12 +1,14 @@
-// All of Diabord's data: one SQLite file. Videos stay in Apple Photos; only their Photos IDs, dates and sizes are kept here.
+// All of Diabord's data: one SQLite file. Videos stay in Apple Photos, or in your folders on Windows; only their IDs, dates and sizes are kept here.
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+/** Windows, where videos come from folders. DIABORD_ON=windows tries that version on a Mac, and DIABORD_ON=mac the other way around. */
+export const PC = (process.env.DIABORD_ON ?? (process.platform === 'win32' ? 'windows' : 'mac')) === 'windows';
 /** Where Diabord keeps everything. Tests use a folder of their own. */
-export const DATA = process.env.DIABORD_DATA ?? path.join(os.homedir(), 'Library/Application Support/Diabord/data');
+export const DATA = process.env.DIABORD_DATA ?? (process.platform === 'win32' ? path.join(process.env.APPDATA, 'Diabord', 'data') : path.join(os.homedir(), 'Library/Application Support/Diabord/data'));
 const LIBRARY = JSON.parse(fs.readFileSync(new URL('./library.json', import.meta.url)));
 export const TYPES = ['1D', '2D', '3D', 'Vertax'];
 export const STATUSES = ['', 'next', 'practicing', 'learned']; // From not started to done.
@@ -121,7 +123,7 @@ export function openStore(dir) {
     db.exec('BEGIN IMMEDIATE');
     try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) {
       try { db.exec('ROLLBACK'); } catch { /* SQLite has already done it, for example when the disk is full. */ }
-      throw (e.errcode & 255) === 13 ? new BadRequest('this Mac’s disk is full. Make some room and try again') : e;
+      throw (e.errcode & 255) === 13 ? new BadRequest(`this ${PC ? 'PC' : 'Mac'}’s disk is full. Make some room and try again`) : e;
     }
   };
 
@@ -303,7 +305,7 @@ export function openStore(dir) {
       const list = videos(b.photos);
       for (const v of list) run('UPDATE video SET hidden = 1 WHERE photo = ?', v.photo);
       undo = { before: list };
-      return { message: `${list.length === 1 ? 'Taken' : `${list.length} videos taken`} out of Diabord. Still in Photos.` };
+      return { message: `${list.length === 1 ? 'Taken' : `${list.length} videos taken`} out of Diabord. Still in ${PC ? (list.length === 1 ? 'its folder' : 'their folders') : 'Photos'}.` };
     },
     'video/show'(b) { for (const v of videos(b.photos)) run('UPDATE video SET hidden = 0, sure = 1 WHERE photo = ?', v.photo); },
     'settings/save'(b) {

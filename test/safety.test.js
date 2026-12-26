@@ -1,4 +1,5 @@
 // Makes sure nothing that was saved can get lost: crashes, a missing or damaged file, videos taken out by mistake.
+import './on-mac.js';
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -151,7 +152,7 @@ test('data next to the code moves to its own place once, whole, and the old fold
   fs.mkdirSync(to + '.new', { recursive: true }); fs.writeFileSync(to + '.new/diabord.db', 'cut short'); // An earlier try that never finished.
   assert.equal(bringData(from, to), true);
   assert.deepEqual([all(to), all(from), fs.existsSync(to + '.new')], [before, before, false]);
-  assert.equal(fs.statSync(to).mode & 0o777, 0o700);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(to).mode & 0o777, 0o700);
   const n = openStore(to);
   assert.deepEqual([n.state().videos, n.state().tricks.find((t) => t.id === 'A1').note, n.state().restored], [was.videos, 'last one', null]);
   n.act('trick/update', { id: 'A1', note: 'typed in the new place' }); n.close();
@@ -162,7 +163,7 @@ test('data next to the code moves to its own place once, whole, and the old fold
   assert.equal(fs.existsSync(path.join(dir, 'other')), false);
 });
 
-test('if the data can’t be copied, nothing half done is left in the new place', () => {
+test('if the data can’t be copied, nothing half done is left in the new place', { skip: process.platform === 'win32' && 'data never moves there' }, () => {
   filled().close();
   const from = path.join(dir, 'old'), to = path.join(dir, 'data');
   fs.mkdirSync(from); fs.renameSync(file(), path.join(from, 'diabord.db')); fs.writeFileSync(path.join(from, 'secret'), 'x', { mode: 0 });

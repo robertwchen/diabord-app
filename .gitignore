@@ -9,5 +9,6 @@ Diabord.app/
 outputs/looks/
 .DS_Store
 ios/build/
+windows/build/
 ios/team.xcconfig
 xcuserdata/

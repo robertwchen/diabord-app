@@ -5,7 +5,9 @@ const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(
 const STATUS = { '': 'Not started', next: 'Up next', practicing: 'Working on', learned: 'Learned' };
 const KIND = { how: 'Taught to me', me: 'Me' };
 const TYPES = ['1D', '2D', '3D', 'Vertax'];
-const LONG = 180; // Longer videos wait for a click, because all of it has to come from iCloud first.
+const PC = document.documentElement.dataset.on === 'windows', HERE = PC ? 'this PC' : 'this Mac'; // On Windows videos come from folders, not from Photos.
+const LONG = PC ? Infinity : 180; // Longer videos wait for a click, because all of it has to come from iCloud first.
+const GETTING = PC ? 'Getting it…' : 'Getting it from iCloud…', OTHER = PC ? 'Ctrl ↩' : '⌘↩';
 const svg = (p, c, fill) => `<svg class="i" viewBox="0 0 20 20" aria-hidden="true" ${c ? `style="color:${c}"` : ''} fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${fill ? 0 : 1.8}" stroke-linejoin="round" stroke-linecap="round">${p}</svg>`;
 const STAR = '<path d="M10 1.8l2.5 5.3 5.8.7-4.3 4 1.2 5.7L10 14.6l-5.2 2.9L6 11.8l-4.3-4 5.8-.7z"/>';
 const ICON = {
@@ -17,10 +19,11 @@ const ICON = {
 };
 
 let db = { today: '', tricks: [], videos: [] }; // What the server has saved.
-let free = 0;        // Gigabytes free on this Mac.
+let free = 0;        // Gigabytes free on this computer.
 let access = null;   // Photos permission; null while looking.
 let far = null;      // How far the search through Photos is, as { done, of }. null when it is not looking.
 let total = null;    // How many videos there are in Photos; null until it has looked.
+let places = null;   // Windows: { folders, away, unseen }: where it looks, and how many videos it can't get at.
 const S = { view: 'practice', from: 'practice', trick: null, q: '', type: '', nt: '', nx: '', toast: null,
   vq: '', vf: 'all', cur: null, list: [], draft: {}, sel: null, bulk: {}, last: null, by: '',
   home: 'videos', library: null, shown: {}, into: null, merging: false, sure: false, newType: localStorage.newType || '2D' };
@@ -41,11 +44,12 @@ function update(state) {
   for (const [id, f] of typed) Object.assign(T(id) ?? {}, f);
 }
 
-/** Light, dark, or the same as the Mac. The Mac app is told too, so its title bar matches. */
+/** Light, dark, or the same as the computer. The app is told too, so its title bar matches. */
 function wear() {
   const theme = options().theme, root = document.documentElement;
   if (root.dataset.theme !== theme) root.dataset.theme = theme;
   window.webkit?.messageHandlers?.theme?.postMessage(theme);
+  window.desk?.theme(theme);
 }
 
 const typed = new Map(); // Text edits on a trick page, saved shortly after typing stops.
@@ -87,7 +91,7 @@ function look(force) {
     let r, added = 0;
     do {
       const was = { access, added, far, total };
-      try { r = await ask('/api/look', { more: !!r }); access = r.photos; added = r.added; far = r.looking ?? null; if (!far) total = r.total ?? total; free = r.free; update(r.state); } catch { access = 'unavailable'; r = far = null; }
+      try { r = await ask('/api/look', { more: !!r }); access = r.photos; places = r.places ?? places; added = r.added; far = r.looking ?? null; if (!far) total = r.total ?? total; free = r.free; update(r.state); } catch { access = 'unavailable'; r = far = null; }
       if (added && !far) S.toast = { text: added === 1 ? 'Found 1 new video.' : `Found ${added} new videos.` };
       await released();
       // Videos shows every step, the other lists only what came of it.
@@ -99,7 +103,7 @@ function look(force) {
   })().finally(() => { looking = null; }));
 }
 const allowed = () => access === 'authorized' || access === 'limited';
-const farText = () => (far?.of ? `Looking through Photos, ${far.done.toLocaleString('en-US')} of ${far.of.toLocaleString('en-US')}` : 'Looking through Photos…');
+const farText = () => `Looking through ${PC ? 'your videos' : 'Photos'}${far?.of ? `, ${far.done.toLocaleString('en-US')} of ${far.of.toLocaleString('en-US')}` : '…'}`;
 
 /* ---------- Small helpers ---------- */
 
@@ -154,7 +158,11 @@ const adder = (hint, to, id = 'nt') => `<form class="new" data-to="${to}"><b>+</
 const isNew = () => access === 'undetermined' && !db.videos.length;
 const LOGO = `<svg viewBox="8 8 84 84" width="92" height="92" aria-hidden="true"><defs><linearGradient id="cup"><stop offset="0" stop-color="#967aca" stop-opacity=".82"/><stop offset="1" stop-color="#967aca" stop-opacity=".54"/></linearGradient><g id="half"><path fill="url(#cup)" d="M4-5.5C8-7 9.5-24 24-24V24C9.5 24 8 7 4 5.5z"/><rect x="25.4" y="-25" width="3.6" height="50" rx="1.8" fill="#967aca" fill-opacity=".92"/></g></defs>
   <rect x="10.5" y="10.5" width="79" height="79" rx="17.5" fill="#fff" stroke="#e3e6eb"/><use href="#half" x="50" y="56"/><use href="#half" transform="translate(50 56) scale(-1 1)"/><path fill="#8c949e" d="M45.5 52.4h9v7.2h-9z"/><path d="M41 15l8 45h2l8-45" fill="none" stroke="#40454d" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
-const hello = () => `<div class="hello">${LOGO}<h1>Keep every trick you’re taught</h1><p class="m">Diabord finds the diabolo videos in Photos, and you say which trick each one shows.</p>
+const folderName = (f) => f.split(/[\\/]/).filter(Boolean).slice(/icloud photos[\\/]photos$/i.test(f) ? -2 : -1)[0] ?? f; // “iCloud Photos”, not its folder “Photos”.
+const andList = (l) => new Intl.ListFormat('en-US').format(l);
+const hello = () => PC ? `<div class="hello">${LOGO}<h1>Keep every trick you’re taught</h1><p class="m">Diabord finds the diabolo videos on this PC, and you say which trick each one shows.</p>
+  <ul><li><b>Your videos stay where they are</b><span class="s m">Diabord never edits, moves or deletes them.</span></li><li><b>Everything happens on this PC</b><span class="s m">No account, and nothing is uploaded.</span></li><li><b>It looks in ${E(andList((places?.folders ?? []).map(folderName)) || 'your folders')}</b><span class="s m">Are your videos somewhere else? <button class="lk" data-a="addFolder" data-v="">Add a folder</button></span></li></ul>
+  ${S.asked ? '<p class="ok" role="status">Looking through your videos…</p>' : `<p class="ok"><button class="btn pri" data-a="allow" data-v="">Look for videos</button>${S.later ? '' : '<button class="btn" data-a="later" data-v="">Not now</button>'}</p>`}</div>` : `<div class="hello">${LOGO}<h1>Keep every trick you’re taught</h1><p class="m">Diabord finds the diabolo videos in Photos, and you say which trick each one shows.</p>
   <ul><li><b>Your videos stay in Photos</b><span class="s m">Diabord never edits, moves or deletes them.</span></li><li><b>Everything happens on this Mac</b><span class="s m">No account, and nothing is uploaded.</span></li><li><b>Your Mac asks about Photos next</b><span class="s m">Choose “Allow Full Access”, so new videos can be found.</span></li></ul>
   ${S.asked ? '<p class="ok" role="status">Your Mac is asking now. Choose “Allow Full Access”.</p>' : `<p class="ok"><button class="btn pri" data-a="allow" data-v="">Look in Photos</button>${S.later ? '' : '<button class="btn" data-a="later" data-v="">Not now</button>'}</p>`}</div>`;
 
@@ -163,12 +171,22 @@ function noVideos() {
   const say = (title, text) => `<div class="empty"><b>${title}</b><p class="m">${text}</p><p style="margin-top:14px"><button class="btn pri" data-a="library" data-v="">Add a video</button></p></div>`;
   if (!allowed()) return '';
   if (far || total === null) return '<p class="m">The first ones show up here in a moment.</p>';
+  if (PC && !total) return `<div class="empty"><b>There are no videos in ${places?.folders.length ? 'these folders' : 'Diabord’s list of folders'}</b><p class="m">${places?.folders.length ? `Diabord looked in ${E(andList(places.folders.map(folderName)))}. ` : ''}If yours are on an iPhone, get iCloud for Windows from the Microsoft Store and turn on Photos in it. From an Android phone, copy them over with a cable.</p><p style="margin-top:14px"><button class="btn pri" data-a="addFolder" data-v="">Add a folder</button></p></div>`;
   if (access === 'limited') return say('No diabolo videos found', 'Diabord can only see the videos you picked for it. To let it look through all of them, choose Full Access in System Settings, under Privacy & Security, Photos.');
   if (!total) return '<div class="empty"><b>There are no videos in Photos on this Mac</b><p class="m">If yours are on your iPhone, turn on iCloud Photos on both: on the iPhone in Settings, under your name, iCloud, Photos, and on this Mac in Photos, Settings, iCloud. They then show up here by themselves.</p></div>';
-  return say('No diabolo videos found', `Diabord looked at the pictures of ${total === 1 ? 'the one video' : `all ${total.toLocaleString('en-US')} videos`} in Photos. It can miss some, so pick one yourself.`);
+  return say('No diabolo videos found', `Diabord looked at the pictures of ${total === 1 ? 'the one video' : `all ${total.toLocaleString('en-US')} videos`} in ${PC ? 'your folders' : 'Photos'}. It can miss some, so pick one yourself.`);
+}
+
+/** Windows: videos Diabord knows are there but can't use, and what to do about it. */
+function unreachable() {
+  const many = (n, one, more) => (n === 1 ? `1 video ${one}` : `${n.toLocaleString('en-US')} videos ${more}`), l = [];
+  if (places?.away) l.push(`${many(places.away, 'is', 'are')} only in the cloud, so Diabord can’t look at ${places.away === 1 ? 'it' : 'them'}. To bring ${places.away === 1 ? 'it' : 'them'} here, right-click the folder in File Explorer and choose “Always keep on this device”.`);
+  if (places?.unseen) l.push(`${many(places.unseen, 'has', 'have')} a format this PC can’t show, probably HEVC from an iPhone. “HEVC Video Extensions” from the Microsoft Store can help.`);
+  return l;
 }
 
 function photosTrouble() {
+  if (PC) return access === 'unavailable' ? 'Diabord can’t get at your videos. Close it and open it again.' : '';
   if (access === 'undetermined') return 'macOS is asking whether Diabord can use your photos. Choose “Allow Full Access”.';
   if (access === 'denied' || access === 'restricted') return `Photos access is off, so ${db.videos.length ? 'videos can’t play' : 'Diabord can’t look for videos'}. Turn on Diabord in System Settings, under Privacy & Security, Photos.`;
   if (access === 'unavailable') return 'Photos didn’t answer, so videos can’t play. Quit Diabord and open it again.';
@@ -190,7 +208,9 @@ function shownVideos() {
 
 function videoGrid() {
   const list = shownVideos(), by = Map.groupBy(list, (v) => month(v.day));
-  if (!list.length) return `<div class="empty"><b>${S.vq ? 'No videos match' : S.vf === 'name' ? 'Everything has a name' : 'Nothing here yet'}</b><p class="m">${S.vq ? 'Try a trick, a person, or a date like “Oct 10”.' : 'New diabolo videos show up here after they sync from your phone.'}</p></div>`;
+  const unsure = S.vf === 'all' && !S.vq && db.videos.filter((v) => !v.sure && !v.hidden).length;
+  if (!list.length && unsure) return `<div class="empty"><b>Diabord isn’t sure yet</b><p class="m">${unsure === 1 ? '1 video might show' : `${unsure} videos might show`} a diabolo. Have a look and name the ones that do.</p><p style="margin-top:14px"><button class="btn pri" data-a="vf" data-v="maybe">Show ${unsure === 1 ? 'it' : 'them'}</button></p></div>`;
+  if (!list.length) return `<div class="empty"><b>${S.vq ? 'No videos match' : S.vf === 'name' ? 'Everything has a name' : 'Nothing here yet'}</b><p class="m">${S.vq ? 'Try a trick, a person, or a date like “Oct 10”.' : PC ? 'New diabolo videos in your folders show up here.' : 'New diabolo videos show up here after they sync from your phone.'}</p></div>`;
   const card = (v) => {
     const t = v.trick && T(v.trick), on = S.sel?.has(v.photo);
     return `<button data-a="${S.sel ? 'choose' : 'video'}" data-v="${E(v.photo)}" ${S.sel ? `aria-pressed="${on}"` : ''}>${pic(v.photo, v.seconds)}<b ${t ? '' : 'class="m"'}>${t ? E(name(t)) : 'No name yet'}</b><span class="s m">${short(v.day)}${v.kind === 'me' ? ', me' : v.by ? ', ' + E(v.by) : ''}</span></button>`;
@@ -224,9 +244,10 @@ const VIEW = {
     if (isNew()) return hello();
     if (S.vf === 'maybe' && !maybe) S.vf = 'all';
     const top = `<h1>${ICON.videos}Videos<button class="btn" data-a="library" data-v="">Add a video</button></h1>${trouble ? `<div class="toast"><span>${trouble}</span>${access === 'denied' ? '<button class="lk" data-a="photosSettings" data-v="">Open System Settings</button>' : ''}<button class="lk" data-a="retry" data-v="">Try again</button></div>` : ''}`;
+    const out = PC ? unreachable().map((t) => `<p class="s m" style="margin-bottom:12px">${t}</p>`).join('') : '';
     const how = db.videos.length && !db.videos.some((v) => v.trick), line = how || far ? `<p class="hints">${how ? '<span id="how">Click a video and type which trick it shows.</span>' : ''}${far ? `<span class="m" id="far">${farText()}</span>` : ''}</p>` : '';
-    if (!db.videos.length) return top + line + noVideos();
-    return `${top}${line}
+    if (!db.videos.length) return top + line + noVideos() + out;
+    return `${top}${line}${far ? '' : out}
       <input id="vq" class="find" value="${E(S.vq)}" placeholder="Search a trick, person, note or date" aria-label="Search a trick, person, note or date">
       <div class="bar">${seg('vf', [['all', 'All'], ['name', `To name ${toName().length || ''}`], ['how', KIND.how], ['me', KIND.me], ...(maybe ? [['maybe', `Not sure ${maybe}`]] : [])], S.vf, 'Show')}
         <button class="lk" data-a="select" data-v="${S.sel ? '' : '1'}" style="margin-left:auto">${S.sel ? 'Cancel' : 'Select several'}</button></div>
@@ -239,7 +260,7 @@ const VIEW = {
   library() {
     const l = S.library, trouble = photosTrouble();
     return `<p class="crumb"><button class="lk" data-a="view" data-v="videos">‹ Videos</button><label class="s m">Go to a day <input type="date" id="jump" value="${l.day || db.today}" max="${db.today}"></label></p>
-      <h1>${ICON.videos}Add a video</h1><p class="s m">Every video in Photos. Click one to add it. A tick means it’s already in Diabord.</p>${trouble ? `<div class="toast"><span>${trouble}</span></div>` : ''}
+      <h1>${ICON.videos}Add a video</h1><p class="s m">Every video in ${PC ? 'your folders' : 'Photos'}. Click one to add it. A tick means it’s already in Diabord.</p>${trouble ? `<div class="toast"><span>${trouble}</span></div>` : ''}
       <div id="library">${libraryMonths(l.videos)}</div><p class="s m" id="tail" role="status">${libraryTail()}</p>`;
   },
 
@@ -259,7 +280,7 @@ const VIEW = {
         ${typePick(d)}
         ${pick('by', d.by, 'Who taught you? (optional)', 'f')}
         <input class="f" id="cm" data-d="note" value="${E(d.note)}" placeholder="Comment (optional)" aria-label="Comment (optional)">
-        <div class="go">${v.kind === 'me' ? save('how', '⌘↩') + save('me', '↩') : save('how', '↩') + save('me', '⌘↩')}</div>
+        <div class="go">${v.kind === 'me' ? save('how', OTHER) + save('me', '↩') : save('how', '↩') + save('me', OTHER)}</div>
         <p class="under">${t ? '<button class="lk" data-a="clear" data-v="">Remove the name</button>' : ''}<button class="lk" data-a="hide" data-v="">Not a diabolo video</button></p>
         <p class="s m" id="unsaved" ${drafts[v.photo] ? '' : 'hidden'}>Not saved yet. What you typed is kept here.</p></div></div>`; // Last, so the buttons stay where they are while you type.
   },
@@ -282,13 +303,13 @@ const VIEW = {
     const on = { authorized: 'On', limited: 'Only some videos', undetermined: 'Not asked yet', null: 'Looking…' }[access] ?? 'Off';
     const [day, time] = db.copied?.split(' ') ?? [];
     return `<h1>${ICON.settings}Settings</h1>
-      <h2>Look</h2><div class="themes" role="group" aria-label="Theme">${look('auto', 'Match my Mac')}${look('light', 'Light')}${look('dark', 'Dark')}</div>
+      <h2>Look</h2><div class="themes" role="group" aria-label="Theme">${look('auto', `Match my ${PC ? 'PC' : 'Mac'}`)}${look('light', 'Light')}${look('dark', 'Dark')}</div>
       <h2>Videos</h2>
       ${line('Look for new videos up to', `Longer ones can still be added by hand.${o.earlier ? ` Anything filmed before ${short(o.earlier.before)} can be up to ${minutes(Math.max(o.longest, o.earlier.longest))}.` : ''}`, seg('longest', [[120, '2 min'], [360, '6 min'], [600, '10 min']], o.longest, 'Longest new video'))}
-      ${line('Practice album in Photos', 'Puts teaching videos for the tricks you’re working on in the album “Diabolo: practicing”, so you can watch them on your iPhone. Turning it off leaves the album as it is.', `<button class="switch" role="switch" aria-checked="${!!o.album}" data-a="album" data-v="" aria-label="Practice album in Photos"></button>`)}
-      ${line('Photos access', 'Change it in System Settings, under Privacy & Security, Photos.', `<span class="m">${on}</span>`)}
+      ${PC ? line('Folders', unreachable().join(' ') || 'Diabord looks for videos in these, and in the folders inside them.', '<button class="btn" data-a="addFolder" data-v="">Add a folder</button>') + (places?.folders ?? []).map((f) => `<div class="set folder"><p class="s" title="${E(f)}"><bdi>${E(f)}</bdi></p><button class="x" data-a="removeFolder" data-v="${E(f)}" title="Stop looking here" aria-label="${E(f)}: stop looking here">✕</button></div>`).join('') : `${line('Practice album in Photos', 'Puts teaching videos for the tricks you’re working on in the album “Diabolo: practicing”, so you can watch them on your iPhone. Turning it off leaves the album as it is.', `<button class="switch" role="switch" aria-checked="${!!o.album}" data-a="album" data-v="" aria-label="Practice album in Photos"></button>`)}
+      ${line('Photos access', 'Change it in System Settings, under Privacy & Security, Photos.', `<span class="m">${on}</span>`)}`}
       <h2>Your data</h2>
-      ${line('Saved on this Mac only', day ? `Last copy made ${day === db.today ? 'today' : short(day)} at ${clock(`${day}T${time}`)}.` : 'No copy yet.', '<button class="btn" data-a="showData" data-v="">Show in Finder</button>')}`;
+      ${line(`Saved on ${HERE} only`, day ? `Last copy made ${day === db.today ? 'today' : short(day)} at ${clock(`${day}T${time}`)}.` : 'No copy yet.', '<button class="btn" data-a="showData" data-v="">Show in ' + (PC ? 'File Explorer' : 'Finder') + '</button>')}`;
   },
 
   trick() {
@@ -327,7 +348,7 @@ function libraryTile(v) {
 const libraryMonths = (list) => [...Map.groupBy(list, (v) => month(v.day))].map(([m, vs]) => `<section data-month="${m}"><h2>${m}</h2><div class="wall">${vs.map(libraryTile).join('')}</div></section>`).join('');
 function libraryTail() {
   const l = S.library;
-  return l.failed ? 'Photos didn’t answer. <button class="lk" data-a="retryLibrary" data-v="">Try again</button>' : l.next === null ? (l.videos.length ? 'That’s all of them.' : 'No videos here.') : l.videos.length ? 'Looking further back…' : 'Looking in Photos…';
+  return l.failed ? (PC ? 'That didn’t work.' : 'Photos didn’t answer.') + ' <button class="lk" data-a="retryLibrary" data-v="">Try again</button>' : l.next === null ? (l.videos.length ? 'That’s all of them.' : 'No videos here.') : l.videos.length ? 'Looking further back…' : PC ? 'Looking in your folders…' : 'Looking in Photos…';
 }
 /** Gets the next piece when the end of the page is near, and adds it below without touching what is already there. */
 async function loadLibrary() {
@@ -441,7 +462,7 @@ function newVideo(loop) {
   Object.assign(video, { controls: true, loop: true, muted: loop, playsInline: true, preload: 'none' });
   const box = () => video.closest('.player');
   const wait = (text) => { const w = box()?.querySelector('.wait'); if (w) { w.textContent = text; w.hidden = !text; } };
-  video.addEventListener('play', () => { if (box()) box().dataset.on = '1'; if (video.readyState < 2) wait('Getting it from iCloud…'); });
+  video.addEventListener('play', () => { if (box()) box().dataset.on = '1'; if (video.readyState < 2) wait(GETTING); });
   video.addEventListener('pause', () => { if (box() && video.isConnected) box().dataset.on = '0'; });
   for (const e of ['loadeddata', 'playing']) video.addEventListener(e, () => wait(''));
   video.addEventListener('error', () => { if (video.getAttribute('src')) box()?.broken?.(); });
@@ -471,15 +492,17 @@ function fillPlayer(el) {
   // The player gives up after a minute without an answer. So it gets the video only once all of it is on this Mac.
   const get = async () => {
     const since = Date.now();
-    say('Getting it from iCloud…');
+    if (!PC) say(GETTING);
     for (let r = {}; !r.ready;) {
       try { r = await ask('/api/ready?id=' + id); } catch { return mine() && failed(); }
       if (!mine()) return;
-      if (!r.ready) say(`Still getting it from iCloud, ${Math.round((Date.now() - since) / 1000)} seconds so far…`);
+      if (!r.ready) say(`Still getting it${PC ? '' : ' from iCloud'}, ${Math.round((Date.now() - since) / 1000)} seconds so far…`);
     }
     video.src = `/video?id=${id}`; play(video);
   };
-  const failed = () => { say(''); button('Photos couldn’t get this video from iCloud.<br><span class="s">Click to try again</span>', () => { tries = 0; get(); }); };
+  const failed = () => { say('');
+    if (PC) return button('This PC can’t play this video here.<br><span class="s">Click to open it in your video player</span>', () => { ask('/api/video/open', { photo: el.dataset.player }).catch((e) => problem(e.message)); failed(); });
+    button('Photos couldn’t get this video from iCloud.<br><span class="s">Click to try again</span>', () => { tries = 0; get(); }); };
   el.broken = () => (tries++ ? failed() : get());
   if (seconds <= LONG) { setTimeout(() => { if (mine()) loop ? get() : video.src = `/video?id=${id}`; }, 400); return; }
   const gb = (seconds * MB_PER_SECOND) / 1000;
@@ -708,7 +731,9 @@ const DO = {
   album: () => act('settings/save', { album: !options().album }),
   showData: () => ask('/api/data/show', {}).catch((e) => problem(e.message)),
   retry() { access = null; return look(true); },
-  allow() { S.asked = true; ask('/api/allow', {}).then(() => { looked = 0; look(); }).catch((e) => problem(e.message)); },
+  addFolder: () => ask('/api/folders/add', {}).then((r) => { places = r.places; access = 'authorized'; look(true); }).catch((e) => problem(e.message)),
+  removeFolder: (folder) => ask('/api/folders/remove', { folder }).then((r) => { places = r.places; look(true); }).catch((e) => problem(e.message)),
+  allow() { S.asked = true; ask('/api/allow', {}).then(() => { looked = 0; look(); }).catch((e) => { problem(e.message); if (isNew()) { S.asked = false; draw(); } }); }, // The button comes back, to try again.
   later() { Object.assign(S, { later: true, view: 'practice' }); },
   photosSettings: () => ask('/api/photos/settings', {}).catch((e) => problem(e.message)),
   merging(v) { Object.assign(S, { merging: !!v, into: null, sure: false }); },
@@ -828,13 +853,13 @@ addEventListener('keydown', (e) => {
 
 addEventListener('focus', () => { look(); });
 addEventListener('pagehide', () => { flush(); });
-window.finish = flush; // The Mac app waits for this before it quits.
-window.openSettings = () => document.querySelector('nav [data-v=settings]').click(); // "Settings…" in the Mac app's menu.
+window.finish = flush; // The app waits for this before it quits.
+window.openSettings = () => document.querySelector('nav [data-v=settings]').click(); // "Settings…" in the Mac app's menu, Ctrl and comma on Windows.
 
 /* ---------- Start ---------- */
 try {
   const s = await ask('/api/state');
-  access = s.photos; update(s);
+  access = s.photos; places = s.places ?? null; update(s);
   if (!db.videos.some((v) => v.trick) && !db.tricks.some((t) => t.status)) S.view = 'videos'; // Nothing to work on yet. Also shows the first screen.
   draw(); look();
   if (db.restored) problem('Your data was missing or damaged, so Diabord brought back its newest good copy. Check your last few changes.');

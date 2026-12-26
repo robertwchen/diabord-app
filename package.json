@@ -1,7 +1,7 @@
 {
   "name": "diabord",
-  "version": "1.3.0",
-  "description": "Find, name and rewatch your diabolo videos from Apple Photos",
+  "version": "1.4.0",
+  "description": "Find, name and rewatch your diabolo videos",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -9,12 +9,14 @@
   "scripts": {
     "setup": "./setup.sh",
     "demo": "node --disable-warning=ExperimentalWarning test/demo.mjs",
-    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "test": "node --disable-warning=ExperimentalWarning --test --test-timeout=60000 test/*.test.js",
     "test:ui": "node --disable-warning=ExperimentalWarning test/ui/run.mjs",
     "test:phone": "ios/test.sh && ios/try-on-mac.sh walk",
     "test:app": "node --disable-warning=ExperimentalWarning test/app.mjs",
     "build": "app/build.sh",
     "download": "app/build.sh --download",
+    "windows": "node windows/build.mjs",
+    "test:windows": "node test/windows/setup.mjs",
     "phone": "node --disable-warning=ExperimentalWarning ios/copy-for-iphone.js --show"
   }
 }

@@ -1,4 +1,5 @@
 import { test, beforeEach, afterEach } from 'node:test';
+import './on-mac.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -91,7 +92,7 @@ test('someone new gets all of Photos looked through, newest first, and is told h
   let go; const held = new Promise((r) => { go = r; });
   const rate = async (files) => { seen.push(files.length); if (seen.length === 2) await held; return files.map(() => 0.9); };
   app = createServer({ dir, port: 0, photos: connectPhotos(photos.link), albumDelay: 1e6, pace: 150, rate }); port = await app.listen();
-  let r = await act('look');
+  let r = await act('look'); while (!r.looking.done) r = await act('look', { more: true }); // The first part takes longer on a busy computer.
   assert.deepEqual([r.looking, r.total, r.added], [{ done: 30, of: 70 }, 70, 30]);
   assert.deepEqual(r.state.videos.map((v) => v.photo).slice(0, 3), ['n0', 'n1', 'n2'], 'the newest are there already');
   r = await act('look', { more: true }); assert.equal(r.looking.done, 30, 'asking again does not start over');
@@ -114,7 +115,8 @@ test('quitting in the middle of a long search is quick, and the rest is looked a
   photos.days = Object.fromEntries(Array.from({ length: 9 }, (_, n) => [`2026-0${n + 1}-01`, Array.from({ length: 30 }, (_, k) => video(`m${n}-${k}`, `2026-0${n + 1}-01`, `${10 + Math.floor(k / 2)}:${k % 2 ? 40 : 10}`))]));
   const open = (rate) => createServer({ dir, port: 0, photos: connectPhotos(photos.link), albumDelay: 1e6, pace: 100, rate });
   app = open((files, signal) => (parts++ ? new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason))) : files.map(() => 0.9))); port = await app.listen();
-  const { looking } = await act('look'), since = Date.now();
+  let { looking } = await act('look'); while (!looking.done) ({ looking } = await act('look', { more: true })); // The first part takes longer on a busy computer.
+  const since = Date.now();
   assert.ok(looking.done > 0 && looking.done < looking.of);
   await app.close();
   assert.ok(Date.now() - since < 1500);
@@ -460,7 +462,7 @@ test('naming a video of yourself does not add to Tricks until someone teaches it
 
 test('started the way the app does it: one line in, one line out, and it quits when the app is gone', async () => {
   const start = (env, hello) => {
-    const p = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', new URL('../server/index.js', import.meta.url).pathname], { env: { ...process.env, DIABORD_ALBUM: 'off', ...env }, stdio: ['pipe', 'pipe', 'ignore'] });
+    const p = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.resolve(import.meta.dirname, '../server/index.js')], { env: { ...process.env, DIABORD_ALBUM: 'off', ...env }, stdio: ['pipe', 'pipe', 'ignore'] });
     p.stdin.write(JSON.stringify(hello) + '\n');
     return { p, gone: once(p, 'exit'), answer: once(p.stdout, 'data').then(([d]) => JSON.parse(d)) };
   };

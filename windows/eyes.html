@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Diabord’s eyes</title>
+<script type="module">
+// A page nobody sees. It takes a picture from a video, and says how much a picture looks like diabolo.
+// Chromium plays the video for that, so a video that has a picture here also plays in Diabord.
+const heard = (v, what) => new Promise((ok, no) => {
+  const late = setTimeout(() => no(new Error('too slow')), 20e3);
+  v.addEventListener(what, () => { clearTimeout(late); ok(); }, { once: true });
+  v.addEventListener('error', () => { clearTimeout(late); no(new Error(v.error?.message || 'can’t be played')); }, { once: true });
+});
+
+/** A jpeg from a third into the video, where people are usually playing and not walking away from the phone. */
+window.picture = async (url, side) => {
+  const v = document.createElement('video');
+  try {
+    Object.assign(v, { muted: true, preload: 'auto', src: url });
+    await heard(v, 'loadeddata');
+    if (!v.videoWidth) throw new Error('only its sound can be played');
+    const there = heard(v, 'seeked'); v.currentTime = Math.min(v.duration / 3 || 0, 60); await there;
+    const k = Math.min(1, side / Math.max(v.videoWidth, v.videoHeight)), c = new OffscreenCanvas(Math.round(v.videoWidth * k), Math.round(v.videoHeight * k)), g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high'; g.drawImage(v, 0, 0, c.width, c.height);
+    return new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.82 })).arrayBuffer());
+  } finally { v.removeAttribute('src'); v.load(); }
+};
+
+const MEAN = [0.48145466, 0.4578275, 0.40821073], SPREAD = [0.26862954, 0.26130258, 0.27577711], SIDE = 224; // What CLIP was made with.
+let ready;
+async function model() {
+  const ort = await import('./ort/ort.wasm.min.mjs');
+  ort.env.wasm.wasmPaths = new URL('./ort/', location).href;
+  ort.env.wasm.numThreads = Math.min(4, Math.ceil(navigator.hardwareConcurrency / 2));
+  const [clip, ours] = await Promise.all([ort.InferenceSession.create(new URL('./clip.onnx', location).href), fetch('./model.json').then((r) => r.json())]);
+  const canvas = new OffscreenCanvas(SIDE, SIDE), g = canvas.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
+  return async (url) => {
+    const img = await createImageBitmap(await (await fetch(url)).blob());
+    g.drawImage(img, 0, 0, SIDE, SIDE); img.close();
+    const d = g.getImageData(0, 0, SIDE, SIDE).data, n = SIDE * SIDE, x = new Float32Array(3 * n);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) x[k * n + i] = (d[i * 4 + k] / 255 - MEAN[k]) / SPREAD[k];
+    const { image_embeds: { data } } = await clip.run({ [clip.inputNames[0]]: new ort.Tensor('float32', x, [1, 3, SIDE, SIDE]) });
+    const size = Math.hypot(...data);
+    let s = ours.bias;
+    for (let i = 0; i < data.length; i++) s += ours.weights[i] * (data[i] / size - ours.mean[i]);
+    return Number((1 / (1 + Math.exp(-s))).toFixed(3));
+  };
+}
+/** 0 to 1 for each picture, or null for one that can't be read. */
+window.rate = async (urls) => {
+  const look = await (ready ??= model()), out = [];
+  for (const u of urls) out.push(await look(u).catch(() => null));
+  return out;
+};
+</script>

@@ -444,6 +444,8 @@ await step('the first screen says what Diabord does, and asks nothing before the
   await js(`document.documentElement.dataset.theme = 'dark'`);
   await shot('first-dark');
   await js(`delete document.documentElement.dataset.theme`);
+  assert.deepEqual(await js(`const real = window.fetch; window.fetch = (u, o) => (u === '/api/allow' ? Promise.reject(new Error('Try again')) : real(u, o));
+    await click('[data-a=allow]'); await until(() => !$('#alert').hidden, 'the problem'); window.fetch = real; const say = text('#alert'); $('#alert').hidden = true; return [say, !!$('[data-a=allow]')]`), ['Try again', true], 'after a problem the button is back');
   photos.thinks = 700;
   await js(`$('[data-a=allow]').click(); await until(() => /is asking now/.test(text('.hello')), 'saying what to choose')`);
   await shot('first-asking');
@@ -478,6 +480,13 @@ await step('nothing found: it says so, and offers to add one by hand', async () 
   await shot('first-nothing');
   await js(`await click('.empty [data-a=library]'); await until(() => $$('.wall button').length === 6); await click('.wall button'); await type('#tn', 'By hand'); await click('[data-a=save][data-v=how]'); await screen('videos')`);
   assert.equal(await js(`return $$('#results .grid button').length`), 1);
+});
+await step('only unsure ones found: it says so, and shows them', async () => {
+  await fresh(some, { rate: async (f) => f.map(() => 0.3) });
+  await js(`await click('[data-a=allow]'); await until(() => /isn’t sure yet/.test(text('.empty')), 'saying so')`);
+  assert.match(await js(`return text('.empty')`), /6 videos might show a diabolo/);
+  await shot('first-unsure');
+  assert.equal(await js(`await click('.empty [data-a=vf]'); return $$('#results .grid button').length`), 6);
 });
 await step('no videos in Photos at all: it explains iCloud', async () => {
   await fresh({});

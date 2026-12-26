@@ -36,20 +36,35 @@ func draw(_ g: CGContext, tile: Bool = true) {
   stroke(string, color(0x40454D), 1.8)
 }
 
-func save(_ px: Int, _ file: String, tile: Bool = true) throws {
+/// tile: the white tile with round corners. edge: with the empty space around it that a Mac wants.
+func png(_ px: Int, tile: Bool = true, edge: Bool = true) -> Data {
   let g = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: (tile ? CGImageAlphaInfo.premultipliedLast : .noneSkipLast).rawValue)!
-  let k = Double(px) / (tile ? 100 : 80)
+  let k = Double(px) / (edge ? 100 : 80)
   g.scaleBy(x: k, y: k)
-  if !tile { g.translateBy(x: -10, y: -10) }
+  if !edge { g.translateBy(x: -10, y: -10) }
   draw(g, tile: tile)
-  try NSBitmapImageRep(cgImage: g.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: file))
+  return NSBitmapImageRep(cgImage: g.makeImage()!).representation(using: .png, properties: [:])!
+}
+/// One file with every size Windows asks for.
+func ico(_ sizes: [Int]) -> Data {
+  let all = sizes.map { png($0, edge: false) }
+  var head = Data(), at = 6 + 16 * all.count
+  func add<T: FixedWidthInteger>(_ n: T) { withUnsafeBytes(of: n.littleEndian) { head.append(contentsOf: $0) } }
+  add(UInt16(0)); add(UInt16(1)); add(UInt16(all.count))
+  for (size, p) in zip(sizes, all) {
+    add(UInt8(size % 256)); add(UInt8(size % 256)); add(UInt16(0)); add(UInt16(1)); add(UInt16(32)); add(UInt32(p.count)); add(UInt32(at))
+    at += p.count
+  }
+  return all.reduce(head, +)
 }
 
-// Usage: icon folder [iphone]
+// Usage: icon folder [iphone], or icon windows/icon.ico
 let dir = CommandLine.arguments[1]
+func save(_ data: Data, _ name: String) throws { try data.write(to: URL(fileURLWithPath: dir + name)) }
+if dir.hasSuffix(".ico") { try save(ico([16, 20, 24, 32, 40, 48, 64, 128, 256]), ""); exit(0) }
 try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
 if CommandLine.arguments.last == "iphone" {
-  for scale in [2, 3] { try save(60 * scale, "\(dir)/icon@\(scale)x.png", tile: false) }
+  for scale in [2, 3] { try save(png(60 * scale, tile: false, edge: false), "/icon@\(scale)x.png") }
 } else {
-  for size in [16, 32, 128, 256, 512] { for scale in [1, 2] { try save(size * scale, "\(dir)/icon_\(size)x\(size)\(scale == 2 ? "@2x" : "").png") } }
+  for size in [16, 32, 128, 256, 512] { for scale in [1, 2] { try save(png(size * scale), "/icon_\(size)x\(size)\(scale == 2 ? "@2x" : "").png") } }
 }

@@ -2,15 +2,21 @@
 
 # Diabord
 
-Keep every diabolo trick you’re taught. Diabord finds the diabolo videos in your Photos, you say which trick each one shows, and the ones you’re working on stay in one list.
+Keep every diabolo trick you’re taught. Diabord finds the diabolo videos on your computer, you say which trick each one shows, and the ones you’re working on stay in one list.
 
-### [Download Diabord for Mac](https://github.com/robertwchen/diabord-app/releases/latest/download/Diabord.dmg)
+### [Download for Mac](https://github.com/robertwchen/diabord-app/releases/latest/download/Diabord.dmg)
 
-macOS 14 or newer, 60 MB. Free, no account, no ads.
+macOS 14 or newer, 60 MB. Finds your videos in Photos.
+
+### [Download for Windows](https://github.com/robertwchen/diabord-app/releases/latest/download/Diabord-Setup.exe)
+
+Windows 10 or 11, 180 MB. Finds your videos in your folders and in iCloud Photos.
+
+Free, no account, no ads.
 
 ![Working on: a short list of tricks, each with a picture from its video](docs/working-on.png)
 
-## Set it up
+## Set it up on a Mac
 
 1. Open the download and drag **Diabord** into **Applications**.
 2. Open Diabord. Your Mac refuses the first time, because Apple hasn’t checked this app yet. Click **Done**, then go to **System Settings**, **Privacy & Security**, scroll down and click **Open Anyway**.
@@ -18,6 +24,17 @@ macOS 14 or newer, 60 MB. Free, no account, no ads.
 4. Your diabolo videos show up. Click one and type which trick it is.
 
 Are your videos only on your iPhone? Turn on iCloud Photos on the iPhone and on the Mac, and they show up by themselves.
+
+## Set it up on Windows
+
+1. Open **Diabord-Setup.exe**. Windows warns you, because this app isn’t signed yet. Click **More info**, then **Run anyway**.
+2. Diabord opens by itself. Click **Look for videos**. It looks in Pictures and Videos. Are yours somewhere else? Click **Add a folder**.
+3. Your diabolo videos show up. Click one and type which trick it is.
+
+Are your videos only on your phone?
+
+- **iPhone:** get [iCloud for Windows](https://support.apple.com/en-us/103232) from the Microsoft Store and turn on Photos in it. Then right-click the folder iCloud Photos in File Explorer and choose **Always keep on this device**, so the videos are really on your PC.
+- **Android:** connect the phone with a cable and copy the videos into Pictures or Videos.
 
 ## What’s in it
 
@@ -32,19 +49,23 @@ The people and videos in these pictures are made up.
 
 ## Questions
 
-**Do my videos get uploaded or changed?** No. They stay in Photos. Diabord only keeps the names, people and notes you type, on your own Mac. More in [Privacy](docs/privacy.md).
+**Do my videos get uploaded or changed?** No. They stay in Photos or in their folders. Diabord only keeps the names, people and notes you type, on your own computer. More in [Privacy](docs/privacy.md).
 
-**It missed a video, or found a wrong one.** Click **Add a video** at the top of Videos and pick it yourself. Take a wrong one out with **Not a diabolo video**. The recognizer has only learned from one player so far, so it will miss some.
+**It missed a video, or found a wrong one.** Click **Add a video** at the top of Videos and pick it yourself. Take a wrong one out with **Not a diabolo video**. The recognizer has only learned from one player so far, so it will miss some, on Windows a few more than on a Mac.
 
 **Is there an iPhone app?** Not to download yet. An early one is in this repository, and you can [build it yourself](docs/build.md#on-your-iphone).
 
-**Windows or Android?** Not yet.
+**An Android app?** Not yet.
 
-**How do I update?** Download it again and replace the old one. Everything you typed stays. Your Mac may ask about Open Anyway and Photos again.
+**Windows won’t let me open it, and there is no “Run anyway”.** Some newer PCs have Smart App Control on, which blocks every app that isn’t signed. Diabord can’t run there until it is.
 
-**How do I move to a new Mac?** See [Your data](docs/privacy.md#moving-to-a-new-mac).
+**On Windows a video doesn’t play.** iPhones film in a format called HEVC, and some PCs can’t show it. Diabord then offers to open it in your own video player.
 
-**How do I remove it?** Drag Diabord to the Trash. What you typed stays in `~/Library/Application Support/Diabord` until you delete that folder too. Your videos stay in Photos.
+**How do I update?** Download it again and replace the old one. On Windows, just open the new one. Everything you typed stays. A Mac may ask about Open Anyway and Photos again.
+
+**How do I move to a new computer?** See [Your data](docs/privacy.md#moving-to-a-new-mac).
+
+**How do I remove it?** On a Mac, drag Diabord to the Trash. On Windows, uninstall it under Settings, Apps. What you typed stays, in `~/Library/Application Support/Diabord` or `%APPDATA%\Diabord`, until you delete that folder too. Your videos stay where they are.
 
 **Something is wrong.** [Tell us here](https://github.com/robertwchen/diabord-app/issues/new), with a picture if you can. Everyone can see it, so leave out what you want to keep private.
 
