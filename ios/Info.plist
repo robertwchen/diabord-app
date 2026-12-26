@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIcons</key>
+	<dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>icon</string></array></dict></dict>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Diabord finds your diabolo videos and plays them. It never changes, moves or uploads them.</string>
+	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+	<true/>
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+	<key>CFBundleDocumentTypes</key>
+	<array><dict>
+		<key>CFBundleTypeName</key><string>Diabord copy</string>
+		<key>LSHandlerRank</key><string>Owner</string>
+		<key>LSItemContentTypes</key><array><string>local.diabord.copy</string></array>
+	</dict></array>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
+	<key>UTExportedTypeDeclarations</key>
+	<array><dict>
+		<key>UTTypeIdentifier</key><string>local.diabord.copy</string>
+		<key>UTTypeDescription</key><string>Diabord copy</string>
+		<key>UTTypeConformsTo</key><array><string>public.json</string></array>
+		<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>diabord</string></array></dict>
+	</dict></array>
+</dict>
+</plist>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.diabord.app</string>
+<key>CFBundleName</key><string>Diabord</string>
+<key>CFBundleExecutable</key><string>Diabord</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>icon</string>
+<key>CFBundleShortVersionString</key><string>0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>NSPhotoLibraryUsageDescription</key><string>Diabord finds your diabolo videos by day, plays them, and can keep an album of the ones you are practicing. It never deletes or edits your videos.</string>
+</dict></plist>

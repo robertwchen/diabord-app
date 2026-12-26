@@ -1,0 +1,13 @@
+data/
+*.db
+*.db-*
+helper/build/
+helper/next/build/
+finder/build/
+app/build/
+Diabord.app/
+outputs/looks/
+.DS_Store
+ios/build/
+ios/team.xcconfig
+xcuserdata/
