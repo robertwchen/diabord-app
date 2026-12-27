@@ -26,8 +26,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--blue); outline-
 p { margin: 0; } .m { color: var(--mute); } .s { font-size: 14px; }
 
 .top { display: grid; grid-template-columns: 370px minmax(0, 1fr); gap: 56px; align-items: center; padding: 72px 0 64px; }
-.top img { display: block; } .logo { margin-left: -8px; }
-.top h1 { font-size: 38px; line-height: 1.12; letter-spacing: -.02em; margin: 18px 0 12px; }
+.name { display: flex; align-items: center; gap: 5px; margin-left: -6px; font-size: 27px; font-weight: 600; letter-spacing: -.015em; } .name img { display: block; }
+.top h1 { font-size: 38px; line-height: 1.12; letter-spacing: -.02em; margin: 26px 0 12px; }
 .get { display: inline-block; margin: 28px 0 12px; padding: 12px 24px; border: 0; border-radius: 9px; background: var(--blue); color: var(--on); font: inherit; font-weight: 600; cursor: pointer; } .get:hover { text-decoration: none; filter: brightness(1.08); }
 .shot { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
 
@@ -69,7 +69,7 @@ addEventListener('hashchange', show);
 <main>
   <div class="top">
     <div>
-      <img class="logo" src="icon.png" width="84" height="84" alt="">
+      <p class="name"><img src="icon.png" width="64" height="64" alt="">Diabord</p>
       <h1>Keep every trick you’re taught</h1>
       <p class="m">Diabord finds the diabolo videos on your computer, and you say which trick each one shows.</p>
       <div class="mac">

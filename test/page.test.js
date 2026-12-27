@@ -24,6 +24,7 @@ test('the page and the README offer the same downloads, sizes and steps', () => 
   const get = (text) => [...new Set(text.match(/https:\/\/github\.com\/robertwchen\/diabord-app\/releases\/latest\/download\/[\w.-]+/g))].sort();
   assert.equal(get(page).length, 2);
   assert.deepEqual(get(page), get(readme));
+  for (const [at, text] of [['page', page], ['README', readme]]) assert.match(text, /<img src="(docs\/)?icon\.png"[^>]*> ?Diabord<\/(p|h1)>/, `the name beside the icon: ${at}`);
   for (const same of ['macOS 14 or newer, 60 MB', 'Windows 10 or 11, 180 MB']) assert.ok(page.includes(same) && readme.includes(same), same);
   const said = page.replace(/<\/?b>/g, '**').replaceAll('&amp;', '&');
   for (const step of readme.match(/Your Mac refuses the first time.*|Windows warns you, because.*/g)) assert.ok(said.includes(step), step);

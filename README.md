@@ -1,6 +1,4 @@
-<img src="docs/icon.png" width="88" alt="">
-
-# Diabord
+<h1><img src="docs/icon.png" width="64" align="absmiddle" alt=""> Diabord</h1>
 
 Keep every diabolo trick you’re taught. Diabord finds the diabolo videos on your computer, you say which trick each one shows, and the ones you’re working on stay in one list.
 
