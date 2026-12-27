@@ -670,16 +670,22 @@ async function setStatus(id, status) {
   const was = T(id);
   if (was.status !== status && (await act('trick/update', { id, status }))) moved(id, was);
 }
-/** Adds what is typed or picked in one of the "+" boxes. */
-async function add(input, what) {
+/** Adds what is typed or picked in one of the "+" boxes. The box is free for the next one at once, also while a slow computer is still saving. */
+let adding = Promise.resolve();
+function add(input, what) {
+  const box = input.id, said = input.value, next = () => addNow(box, said, what);
+  S[box] = ''; draw();
+  return adding = adding.then(next, next); // One after the other.
+}
+async function addNow(box, said, what) {
   const before = db.tricks, r = await act('trick/add', what), was = r && before.find((t) => t.id === r.id);
-  if (r) {
-    S[input.id] = '';
+  if (!r) { S[box] = [S[box], said].filter(Boolean).join(', '); draw(); } // Not saved: what you typed comes back.
+  else {
     if (was?.status && was.status === T(r.id).status) S.toast = { text: `Already in ${STATUS[was.status]}: ${name(was)}.` };
     else if (was?.status) moved(r.id, was);
     draw();
   }
-  $(input.id)?.focus();
+  if (document.activeElement === document.body) $(box)?.focus(); // Unless you went on to something else.
 }
 const DO = {
   view(v) {
@@ -794,11 +800,9 @@ addEventListener('mousedown', (e) => { if (e.target.closest('[data-pick]') || (e
 addEventListener('submit', async (e) => {
   e.preventDefault();
   const input = e.target.querySelector('input'), said = input.value.trim(), link = /https?:\/\/\S+/.exec(said)?.[0] ?? '', en = said.replace(link, '').trim();
-  if (!said) return;
-  await once(async () => {
-    if (link && !en && !youtube(link)) { problem('Type a name in front of the link.'); return input.focus(); }
-    await add(input, { en, link, type: guessType(en), status: e.target.dataset.to });
-  });
+  if (!said) return; // Also after a second Return: the box is empty by then.
+  if (link && !en && !youtube(link)) { problem('Type a name in front of the link.'); return input.focus(); }
+  await add(input, { en, link, type: guessType(en), status: e.target.dataset.to });
 });
 
 addEventListener('input', (e) => {

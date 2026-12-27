@@ -12,7 +12,7 @@ macOS 14 or newer, 60 MB. Finds your videos in Photos.
 
 Windows 10 or 11, 180 MB. Finds your videos in your folders and in iCloud Photos.
 
-Free, no account, no ads.
+Free, no account, no ads. To tell someone about it, send them [robertwchen.github.io/diabord-app](https://robertwchen.github.io/diabord-app/): that page offers the right download by itself.
 
 ![Working on: a short list of tricks, each with a picture from its video](docs/working-on.png)
 

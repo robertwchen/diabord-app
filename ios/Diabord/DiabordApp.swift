@@ -62,13 +62,14 @@ enum Page: Hashable { case trick(String), name([String], among: [String]), taken
 struct Tabs: View {
   @Environment(Way.self) private var way
   @Environment(Store.self) private var store
+  @Environment(\.colorScheme) private var scheme
   var body: some View {
     @Bindable var way = way
     TabView(selection: $way.place) {
-      Tab(Place.practice.name, systemImage: "star.fill", value: Place.practice) { Pages(place: .practice) { WorkingOn() } }
-      Tab(Place.videos.name, systemImage: "play.rectangle", value: Place.videos) { Pages(place: .videos) { Videos() } }
-      Tab(value: Place.tricks) { Pages(place: .tricks) { Tricks() } } label: { Label { Text(Place.tricks.name) } icon: { Image(uiImage: Spool.tab) } }
-      Tab(Place.learned.name, systemImage: "checkmark.circle", value: Place.learned) { Pages(place: .learned) { Learned() } }
+      Tab(Place.practice.name, systemImage: "star.fill", value: Place.practice) { Pages(place: .practice, scheme: scheme) { WorkingOn() } }
+      Tab(Place.videos.name, systemImage: "play.rectangle", value: Place.videos) { Pages(place: .videos, scheme: scheme) { Videos() } }
+      Tab(value: Place.tricks) { Pages(place: .tricks, scheme: scheme) { Tricks() } } label: { Label { Text(Place.tricks.name) } icon: { Image(uiImage: Spool.tab) } }
+      Tab(Place.learned.name, systemImage: "checkmark.circle", value: Place.learned) { Pages(place: .learned, scheme: scheme) { Learned() } }
     }
     .overlay(alignment: .bottom) { Message().padding(.bottom, 62) }
     #if targetEnvironment(macCatalyst)
@@ -82,7 +83,7 @@ struct Tabs: View {
 /// One tab and the pages that open on top of it.
 struct Pages<Root: View>: View {
   @Environment(Way.self) private var way
-  let place: Place
+  let place: Place, scheme: ColorScheme
   @ViewBuilder var root: Root
   var body: some View {
     NavigationStack(path: Binding { way.paths[place] ?? [] } set: { way.paths[place] = $0 }) {
@@ -96,7 +97,7 @@ struct Pages<Root: View>: View {
           }
         }.page()
       }
-    }
+    }.environment(\.colorScheme, scheme) // Handed on, because lists that were not on screen could keep their old colors.
   }
 }
 

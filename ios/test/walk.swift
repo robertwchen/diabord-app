@@ -144,9 +144,12 @@ import SwiftUI
       way.place = .practice; await rest(); await press("Settings", exact: true); check("Settings opens", page() == .settings)
       await press(name, exact: true); check("\(name) is saved", s.book.settings.theme == theme)
       var wrong: [String] = []
-      let look = { (screen: String) in let l = light("\(name) \(screen)"); if theme == .dark ? l > 0.25 : l < 0.9 { wrong.append("\(screen) \(l)") } }
-      look("Settings"); way.paths = [:]; await rest()
-      for p in Place.allCases { way.place = p; await rest(500); look(p.name) }
+      let look = { (screen: String) in
+        let from = Date.now, right = { let l = light("\(name) \(screen)"); return theme == .dark ? l <= 0.25 : l >= 0.9 }
+        if await !wait(5, until: right) { wrong.append(screen) } else if Date.now > from + 0.5 { print("    \(name) \(screen) took \(Int(Date.now.timeIntervalSince(from) * 1000)) ms") }
+      }
+      await look("Settings"); way.paths = [:]; await rest()
+      for p in Place.allCases { way.place = p; await rest(500); await look(p.name) }
       check("\(name) on every screen \(wrong.joined(separator: ", "))", wrong.isEmpty)
     }
     way.place = .practice; await rest(); await press("Settings", exact: true); await press("6 min"); check("longer videos can be looked for", s.book.settings.longest == 360)

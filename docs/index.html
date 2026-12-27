@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diabord: keep every diabolo trick you’re taught</title>
+<meta name="description" content="Finds the diabolo videos on your computer, and you say which trick each one shows. Free, for Mac and Windows.">
+<meta property="og:title" content="Diabord: keep every diabolo trick you’re taught">
+<meta property="og:description" content="Finds the diabolo videos on your computer, and you say which trick each one shows. Free, for Mac and Windows.">
+<meta property="og:image" content="https://robertwchen.github.io/diabord-app/working-on.png">
+<meta property="og:url" content="https://robertwchen.github.io/diabord-app/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+/* The download page: https://robertwchen.github.io/diabord-app/. Same colors and font as Diabord itself (public/style.css). */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #1f2023); --side: light-dark(#f6f7f8, #27282c); --ink: light-dark(#25272b, #ececee); --mute: light-dark(#62676e, #a5a9b0);
+  --line: light-dark(#e6e8eb, #36383d); --blue: light-dark(#1d6be0, #78aeff); --on: light-dark(#fff, #14161a);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+main, footer { max-width: 1180px; margin: 0 auto; padding: 0 32px; }
+a { color: var(--blue); text-decoration: none; } a:hover { text-decoration: underline; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 8px; }
+p { margin: 0; } .m { color: var(--mute); } .s { font-size: 14px; }
+
+.top { display: grid; grid-template-columns: 370px minmax(0, 1fr); gap: 56px; align-items: center; padding: 72px 0 64px; }
+.top img { display: block; } .logo { margin-left: -8px; }
+.top h1 { font-size: 38px; line-height: 1.12; letter-spacing: -.02em; margin: 18px 0 12px; }
+.get { display: inline-block; margin: 28px 0 12px; padding: 12px 24px; border: 0; border-radius: 9px; background: var(--blue); color: var(--on); font: inherit; font-weight: 600; cursor: pointer; } .get:hover { text-decoration: none; filter: brightness(1.08); }
+.shot { width: 100%; border: 1px solid var(--line); border-radius: 12px; }
+
+section { border-top: 1px solid var(--line); padding: 40px 0 44px; scroll-margin-top: 8px; }
+h2 { font-size: 21px; letter-spacing: -.01em; margin: 0 0 16px; }
+ol { margin: 0; padding: 0; list-style: none; counter-reset: n; max-width: 660px; }
+ol li { counter-increment: n; position: relative; padding: 0 0 14px 34px; } ol li:last-child { padding-bottom: 0; }
+ol li::before { content: counter(n); position: absolute; left: 0; color: var(--blue); font-weight: 600; }
+b { font-weight: 600; }
+dl { margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; } dt { font-weight: 600; } dd { margin: 2px 0 0; color: var(--mute); }
+footer { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-bottom: 48px; font-size: 14px; } footer p { color: var(--mute); flex-basis: 100%; }
+
+/* Only what fits this computer. Without JavaScript both computers show. */
+[data-on=mac] .windows, [data-on=mac] .phone, [data-on=windows] .mac, [data-on=windows] .phone, [data-on=phone] .mac, [data-on=phone] .windows, html:not([data-on]) .phone, html:not([data-on]) .swap { display: none; }
+
+@media (max-width: 900px) {
+  main, footer { padding-left: 22px; padding-right: 22px; }
+  .top { grid-template-columns: minmax(0, 1fr); gap: 40px; padding: 40px 0 44px; }
+  .top h1 { font-size: 33px; }
+  dl { grid-template-columns: 1fr; gap: 18px; }
+}
+</style>
+<script>
+/** Which computer this is: 'mac', 'windows' or 'phone'. Anything else, such as Linux, sees both downloads. */
+function computer(agent, touch) {
+  if (/iPhone|iPad|iPod|Android/.test(agent) || (/Macintosh/.test(agent) && touch > 1)) return 'phone'; // An iPad says it is a Mac.
+  return /Windows/.test(agent) ? 'windows' : /Macintosh/.test(agent) ? 'mac' : '';
+}
+function show() {
+  const on = /^#(mac|windows)$/.exec(location.hash)?.[1] ?? computer(navigator.userAgent, navigator.maxTouchPoints);
+  if (on) document.documentElement.dataset.on = on; else delete document.documentElement.dataset.on;
+}
+show();
+addEventListener('hashchange', show);
+</script>
+<body>
+<main>
+  <div class="top">
+    <div>
+      <img class="logo" src="icon.png" width="84" height="84" alt="">
+      <h1>Keep every trick you’re taught</h1>
+      <p class="m">Diabord finds the diabolo videos on your computer, and you say which trick each one shows.</p>
+      <div class="mac">
+        <a class="get" href="https://github.com/robertwchen/diabord-app/releases/latest/download/Diabord.dmg">Download for Mac</a>
+        <p class="m s">Free, no account. macOS 14 or newer, 60 MB.</p>
+        <p class="m s swap">On a PC? <a href="#windows">Get it for Windows</a></p>
+      </div>
+      <div class="windows">
+        <a class="get" href="https://github.com/robertwchen/diabord-app/releases/latest/download/Diabord-Setup.exe">Download for Windows</a>
+        <p class="m s">Free, no account. Windows 10 or 11, 180 MB.</p>
+        <p class="m s swap">On a Mac? <a href="#mac">Get it for Mac</a></p>
+      </div>
+      <div class="phone">
+        <button class="get" type="button" id="send">Send the link to my computer</button>
+        <p class="m s" role="status" id="sent">Diabord runs on a Mac or a Windows PC. There’s no phone app to download yet.</p>
+      </div>
+    </div>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="videos-dark.png"><img class="shot" src="working-on.png" width="1160" height="820" style="height: auto" alt="Diabord: a sidebar with Working on, Videos, Tricks and Learned, next to tricks with their videos"></picture>
+  </div>
+
+  <section class="mac setup">
+    <h2>Set it up on a Mac</h2>
+    <ol>
+      <li>Open the download and drag <b>Diabord</b> into <b>Applications</b>.</li>
+      <li>Open Diabord. Your Mac refuses the first time, because Apple hasn’t checked this app yet. Click <b>Done</b>, then go to <b>System Settings</b>, <b>Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</li>
+      <li>Click <b>Look in Photos</b>. When your Mac asks, choose <b>Allow Full Access</b>.</li>
+      <li>Your diabolo videos show up. Click one and type which trick it is.</li>
+    </ol>
+  </section>
+  <section class="windows setup">
+    <h2>Set it up on Windows</h2>
+    <ol>
+      <li>Open <b>Diabord-Setup.exe</b>. Windows warns you, because this app isn’t signed yet. Click <b>More info</b>, then <b>Run anyway</b>.</li>
+      <li>Diabord opens by itself. Click <b>Look for videos</b>. Are yours not in Pictures or Videos? Click <b>Add a folder</b>.</li>
+      <li>Your diabolo videos show up. Click one and type which trick it is.</li>
+    </ol>
+  </section>
+  <section>
+    <dl>
+      <div><dt>What am I working on?</dt><dd>A short list of tricks, and what’s up next.</dd></div>
+      <div><dt>How did they show me that?</dt><dd>Every video, by trick and by the person who taught it.</dd></div>
+      <div><dt>How far have I come?</dt><dd>What you’ve learned, and a 2D roadmap with 41 tutorials.</dd></div>
+    </dl>
+  </section>
+</main>
+<footer>
+  <p>Your videos stay where they are: Diabord never uploads, edits or deletes them. The videos and people in the picture are made up.</p>
+  <a href="https://github.com/robertwchen/diabord-app#questions">Questions</a>
+  <a href="https://github.com/robertwchen/diabord-app/blob/main/docs/privacy.md">Privacy</a>
+  <a href="https://github.com/robertwchen/diabord-app/issues/new">Something is wrong</a>
+  <a href="https://github.com/robertwchen/diabord-app">Code</a>
+</footer>
+<script>
+const link = location.href.split('#')[0], sent = document.getElementById('sent');
+document.getElementById('send').onclick = async () => {
+  try {
+    if (navigator.share) return await navigator.share({ title: 'Diabord', url: link });
+    await navigator.clipboard.writeText(link);
+    sent.textContent = 'Copied. Paste it into a message to yourself.';
+  } catch (e) { if (e.name !== 'AbortError') sent.textContent = 'Open this on your computer: ' + link; }
+};
+// While it downloads, show what to do next.
+for (const a of document.querySelectorAll('a.get')) a.onclick = () => setTimeout(() => document.querySelector(`.${a.parentElement.className}.setup`).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 600);
+</script>
+</body>
+</html>

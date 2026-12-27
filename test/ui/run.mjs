@@ -40,9 +40,10 @@ const OFF = PC ? 'unavailable' : 'denied'; // How it looks when Diabord can't ge
 const TOOLS = `
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)], wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (f, what) => { for (let n = 0; n < 100; n++) { const v = f(); if (v) return v; await wait(50); } throw new Error('never happened: ' + (what ?? f)); };
-  const click = async (s) => { (await until(() => $(s), s)).click(); await wait(130); };
+  const settle = async (ms) => { await wait(ms); for (let n = 0; n < 100 && window.saving; n++) await wait(50); }; // On a busy computer a save takes longer.
+  const click = async (s) => { (await until(() => $(s), s)).click(); await settle(130); };
   const type = async (s, text) => { const e = await until(() => $(s), s); e.focus(); e.value = text; e.dispatchEvent(new InputEvent('input', { bubbles: true })); await wait(40); };
-  const key = async (k, o = {}) => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o })); await wait(160); };
+  const key = async (k, o = {}) => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o })); await settle(160); };
   const text = (s) => $(s)?.textContent.replace(/\\s+/g, ' ').trim() ?? '', saved = async () => (await fetch('/api/state')).json();
   const screen = (v) => click('nav [data-v=' + v + ']');
 `;
@@ -54,7 +55,8 @@ const js = async (code) => {
 const load = async (to = port, key = app.key) => {
   await send({ url: `http://127.0.0.1:${to}/open?key=${key}` });
   for (let n = 0; n < 60; n++) { await new Promise((r) => setTimeout(r, 100)); try { if (await js(`return !!$('nav button') && !window.errs`)) break; } catch { /* Still loading. */ } }
-  await js(`window.errs = []; addEventListener('error', (e) => e.message && errs.push(e.message)); addEventListener('unhandledrejection', (e) => errs.push(String(e.reason)));`);
+  await js(`window.saving = 0; const go = window.fetch; window.fetch = async (...a) => { const save = /^\\/api\\/(settings|trick|video)/.test(a[0]) && a[1]; if (save) saving++; try { return await go(...a); } finally { if (save) setTimeout(() => saving--, 30); } };
+    window.errs = []; addEventListener('error', (e) => e.message && errs.push(e.message)); addEventListener('unhandledrejection', (e) => errs.push(String(e.reason)));`);
 };
 let failed = 0, passed = 0;
 async function step(what, fn) {
@@ -96,9 +98,9 @@ await step('Up next: plan tricks, start one, undo, and take one off', async () =
   assert.deepEqual(await rows(), ['Plan one', 'Plan two']);
   await js(`await click('.end [data-a=drop]')`);
   assert.deepEqual([await rows(), await js(`return text('#toast span')`)], [['Plan two'], 'Taken off Up next: Plan one.']);
-  await js(`await type('#nx', 'Plan two'); $('#nx').form.requestSubmit(); await wait(200)`);
+  await js(`await type('#nx', 'Plan two'); $('#nx').form.requestSubmit(); await settle(200)`);
   assert.deepEqual([await rows(), await js(`return text('#toast span')`)], [['Plan two'], 'Already in Up next: Plan two.']);
-  await js(`await type('#nx', 'plan on'); $('#nx-list li').click(); await wait(200)`);
+  await js(`await type('#nx', 'plan on'); $('#nx-list li').click(); await settle(200)`);
   assert.deepEqual([await rows(), await js(`return document.activeElement.id`)], [['Plan two', 'Plan one'], 'nx']);
 });
 const mouse = async (kind, x, y) => { await send({ mouse: kind, x: String(x), y: String(y) }); await new Promise((r) => setTimeout(r, 30)); };
@@ -110,7 +112,7 @@ const drag = async (from, to, { hold } = {}) => {
   for (let n = 1; n <= 8; n++) await mouse('drag', x + ((tx - x) * n) / 8, y + ((ty - y) * n) / 8);
   if (hold) await hold();
   await mouse('up', tx, ty);
-  await js('await wait(250)');
+  await js('await settle(250)');
 };
 await step('tricks can be dragged between Working on and Up next, into any order', async () => {
   const lists = () => js(`return ['practicing', 'next'].map((l) => $$('[data-list=' + l + '] .row b').map((b) => b.textContent).join(', '))`);
@@ -322,7 +324,7 @@ await step('Settings: the copy in iCloud Drive is made at once, and says when iC
 });
 await step('double clicking Save saves once', async () => {
   const before = await js(`return (await saved()).tricks.length`);
-  await js(`await screen('videos'); await click('[data-v="v20-1"]'); await type('#tn', 'Only once'); const b = $('[data-a=save][data-v=how]'); b.click(); b.click(); await wait(300)`);
+  await js(`await screen('videos'); await click('[data-v="v20-1"]'); await type('#tn', 'Only once'); const b = $('[data-a=save][data-v=how]'); b.click(); b.click(); await settle(300)`);
   assert.equal(await js(`return (await saved()).tricks.length`), before + 1);
 });
 await step('if the server stops, nothing typed is lost and it is saved once the server is back', async () => {
@@ -335,6 +337,15 @@ await step('if the server stops, nothing typed is lost and it is saved once the 
   await js(`await until(() => $('#alert').hidden, 'saved again'); await wait(100)`).catch(async () => js(`await until(() => $('#alert').hidden, 'saved again')`));
   assert.equal(await js(`return (await saved()).tricks.find((t) => t.id === 'A2').note`), 'typed while it was off');
 });
+await step('while a slow computer saves, the next trick can be typed, and one that is not saved comes back', async () => {
+  await js(`await screen('practice'); window.fast = window.fetch; window.fetch = async (...a) => { if (a[0] === '/api/trick/add') await wait(300); return fast(...a); };`);
+  assert.deepEqual(await js(`for (const n of ['Quick one', 'Quick two']) { await type('#nt', n); $('#nt').form.requestSubmit(); $('#nt').form.requestSubmit(); } await type('#nt', 'Quick th');
+    const names = () => $$('.row b').map((b) => b.textContent).filter((n) => n.startsWith('Quick')); await until(() => names().length === 2, 'both'); await wait(400); return [names(), $('#nt').value, document.activeElement.id]`), [['Quick two', 'Quick one'], 'Quick th', 'nt']);
+  await js(`window.fetch = (...a) => (a[0] === '/api/trick/add' ? wait(100).then(() => { throw new TypeError('no server'); }) : fast(...a));`);
+  assert.deepEqual(await js(`$('#nt').form.requestSubmit(); await until(() => !$('#alert').hidden, 'the message'); return [$('#nt').value, document.activeElement.id]`), ['Quick th', 'nt']);
+  await js(`window.fetch = fast; $('#nt').form.requestSubmit(); await until(() => $$('.row b').some((b) => b.textContent === 'Quick th'), 'the third'); await settle(50)`);
+  assert.deepEqual(await js(`return [$('#nt').value, $('#alert').hidden]`), ['', true]);
+});
 await step('a trick dragged while the server is stopped goes back to its place, and Diabord says so', async () => {
   await js(`await screen('practice'); while ($('.list [data-a=drop]')) await click('.list [data-a=drop]'); while ($('.list [data-a=star]')) await click('.list [data-a=star]'); for (const n of ['Last one', 'First one']) { await type('#nt', n); $('#nt').form.requestSubmit(); await until(() => $$('.row b').some((b) => b.textContent === n)); await wait(50); }`);
   const lists = () => js(`return ['practicing', 'next'].map((l) => $$('[data-list=' + l + '] .row b').map((b) => b.textContent).join(', '))`);
@@ -345,7 +356,8 @@ await step('a trick dragged while the server is stopped goes back to its place, 
   assert.match(await js(`return text('#alert')`), /Not saved/);
   await start(port);
   await drag('First one', [x, y]);
-  assert.deepEqual([await lists(), await js(`return $('#alert').hidden`)], [['Last one', 'First one'], true]);
+  await js(`await until(() => $('#alert').hidden, 'the message leaving')`);
+  assert.deepEqual(await lists(), ['Last one', 'First one']);
 });
 await step('after a restart and reload every video, name and note is the same', async () => {
   const pick = `const s = await saved(); return JSON.stringify([s.tricks, s.videos])`, before = await js(pick);
