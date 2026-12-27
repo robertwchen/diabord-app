@@ -21,11 +21,20 @@ protocol PhotoSource: Sendable {
 struct NoVideo: LocalizedError { let errorDescription: String? }
 
 struct ApplePhotos: PhotoSource {
-  private static func read(_ s: PHAuthorizationStatus) -> Access { switch s { case .authorized: .all; case .limited: .some; case .notDetermined: .unknown; default: .none } }
+  private static func read(_ s: PHAuthorizationStatus) -> Access {
+    switch s {
+    case .authorized: .all
+    case .limited: .some
+    case .notDetermined: .unknown
+    default: .none
+    }
+  }
   func access() -> Access { Self.read(PHPhotoLibrary.authorizationStatus(for: .readWrite)) }
   func ask() async -> Access { Self.read(await PHPhotoLibrary.requestAuthorization(for: .readWrite)) }
 
-  static func found(_ a: PHAsset) -> Found { Found(id: a.localIdentifier, at: a.creationDate ?? .distantPast, seconds: a.duration, width: a.pixelWidth, height: a.pixelHeight) }
+  static func found(_ a: PHAsset) -> Found {
+    Found(id: a.localIdentifier, at: a.creationDate ?? .distantPast, seconds: a.duration, width: a.pixelWidth, height: a.pixelHeight)
+  }
   func all() async -> [Found] {
     await Task.detached {
       let o = PHFetchOptions()
@@ -41,8 +50,12 @@ struct ApplePhotos: PhotoSource {
     AsyncStream { c in
       guard let a = asset(id) else { return c.finish() }
       let o = PHImageRequestOptions()
-      o.isNetworkAccessAllowed = true; o.deliveryMode = .opportunistic; o.resizeMode = .fast
-      let n = PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: side, height: side), contentMode: .aspectFill, options: o) { img, info in
+      o.isNetworkAccessAllowed = true
+      o.deliveryMode = .opportunistic
+      o.resizeMode = .fast
+      let n = PHImageManager.default().requestImage(
+        for: a, targetSize: CGSize(width: side, height: side), contentMode: .aspectFill, options: o
+      ) { img, info in
         if let img { c.yield(img) }
         if info?[PHImageResultIsDegradedKey] as? Bool != true { c.finish() }
       }
@@ -52,19 +65,28 @@ struct ApplePhotos: PhotoSource {
   func still(_ id: String, side: CGFloat) async -> UIImage? {
     guard let a = asset(id) else { return nil }
     let o = PHImageRequestOptions()
-    o.isNetworkAccessAllowed = true; o.deliveryMode = .highQualityFormat; o.resizeMode = .fast // One answer only.
+    o.isNetworkAccessAllowed = true
+    o.deliveryMode = .highQualityFormat
+    o.resizeMode = .fast  // One answer only.
     return await withCheckedContinuation { c in
-      PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: side, height: side), contentMode: .aspectFit, options: o) { img, _ in c.resume(returning: img) }
+      PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: side, height: side), contentMode: .aspectFit, options: o) {
+        img, _ in c.resume(returning: img)
+      }
     }
   }
   func film(_ id: String, progress: @escaping @Sendable (Double) -> Void) async throws -> AVPlayerItem {
     guard let a = asset(id) else { throw NoVideo(errorDescription: "This video isn’t in Photos any more.") }
     let o = PHVideoRequestOptions()
-    o.isNetworkAccessAllowed = true; o.deliveryMode = .automatic
+    o.isNetworkAccessAllowed = true
+    o.deliveryMode = .automatic
     o.progressHandler = { p, _, _, _ in progress(p) }
     return try await withCheckedThrowingContinuation { c in
       PHImageManager.default().requestPlayerItem(forVideo: a, options: o) { item, info in
-        if let item { c.resume(returning: item) } else { c.resume(throwing: (info?[PHImageErrorKey] as? Error) ?? NoVideo(errorDescription: "Photos couldn’t get this video from iCloud.")) }
+        if let item {
+          c.resume(returning: item)
+        } else {
+          c.resume(throwing: (info?[PHImageErrorKey] as? Error) ?? NoVideo(errorDescription: "Photos couldn’t get this video from iCloud."))
+        }
       }
     }
   }
@@ -80,23 +102,33 @@ struct ApplePhotos: PhotoSource {
   @ObservationIgnored private var busy = false
   @ObservationIgnored private var again = false
   @ObservationIgnored private var checked: Set<String>
-  private var file: URL { store.dir.appending(path: "checked.json") }
+  private var file: URL { store.disk.dir.appending(path: "checked.json") }
 
   init(store: Store, photos: PhotoSource, model: Data?) {
-    self.store = store; self.photos = photos
+    self.store = store
+    self.photos = photos
     self.model = model.flatMap { try? JSONDecoder().decode(Model.self, from: $0) }
     access = photos.access()
-    checked = (try? JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: store.dir.appending(path: "checked.json")))) ?? []
+    checked = (try? JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: store.disk.dir.appending(path: "checked.json")))) ?? []
   }
 
-  func allow() async { access = await photos.ask(); await look() }
+  func allow() async {
+    access = await photos.ask()
+    await look()
+  }
 
   func look() async {
     access = photos.access()
     guard access == .all || access == .some else { return }
-    if busy { again = true; return }
+    if busy {
+      again = true
+      return
+    }
     busy = true
-    repeat { again = false; await pass() } while again
+    repeat {
+      again = false
+      await pass()
+    } while again
     busy = false
   }
 
@@ -107,29 +139,41 @@ struct ApplePhotos: PhotoSource {
     return await withCheckedContinuation { c in line.async { c.resume(returning: model.score(VNImageRequestHandler(cgImage: picture))) } }
   }
 
+  /// Scores for the preview pictures of these videos. Six at a time, so a long session doesn't fill the memory.
+  private nonisolated static func scores(_ ids: [String], _ photos: PhotoSource, _ model: Model) async -> [String: Float] {
+    await withTaskGroup(of: (String, Float?).self) { group in
+      var out: [String: Float] = [:], rest = ids[...]
+      let next = { (g: inout TaskGroup<(String, Float?)>) in
+        if let id = rest.popFirst() { g.addTask { (id, await score(photos.still(id, side: 640)?.cgImage, model)) } }
+      }
+      for _ in 0..<6 { next(&group) }
+      while let (id, s) = await group.next() {
+        out[id] = s
+        next(&group)
+      }
+      return out
+    }
+  }
+
   private func pass() async {
     let all = await photos.all()
     guard !all.isEmpty else { return }
     store.match(all)
     let here = Set(store.book.videos.compactMap(\.photo))
-    var fresh = all.filter { store.wants($0) && !checked.contains($0.id) && !here.contains($0.id) }[...]
+    var fresh = all.filter { store.book.wants($0) && !checked.contains($0.id) && !here.contains($0.id) }
     guard let model, !fresh.isEmpty else { return }
-    let total = fresh.count, photos = photos
+    let total = fresh.count
     var added = 0
-    defer { progress = nil; if added > 0 { store.toast = Toast(text: added == 1 ? "Found 1 new video." : "Found \(added) new videos.", was: nil) } }
+    defer {
+      progress = nil
+      if added > 0 { store.toast = Toast(text: added == 1 ? "Found 1 new video." : "Found \(added) new videos.", was: nil) }
+    }
     while !fresh.isEmpty, !again {
       if total > 60 { progress = (total - fresh.count, total) }
-      let part = Array(fresh.prefix(24)); fresh = fresh.dropFirst(24)
-      let scores = await withTaskGroup(of: (String, Float?).self) { g in
-        for v in part { g.addTask { (v.id, await Self.score(await photos.still(v.id, side: 640)?.cgImage, model)) } }
-        return await g.reduce(into: [String: Float]()) { $0[$1.0] = $1.1 }
-      }
-      // The same limits as on the Mac: above 0.5 is in, above 0.1 or filmed within half an hour of a known one is "Not sure".
-      let known = store.book.videos.filter { $0.sure && !$0.hidden }.map(\.at) + part.filter { scores[$0.id] ?? 0 >= 0.5 }.map(\.at)
-      added += store.add(part.compactMap { v in
-        guard let s = scores[v.id] else { return nil } // Its picture couldn't be read: tried again next time.
-        return s >= 0.5 ? (v, true) : s >= 0.1 || known.contains { abs($0.timeIntervalSince(v.at)) < 1800 } ? (v, false) : nil
-      })
+      let part = Array(fresh.prefix(fresh.together()))
+      fresh.removeFirst(part.count)
+      let scores = await Self.scores(part.map(\.id), photos, model)
+      added += store.add(store.book.judge(part, scores))
       checked.formUnion(scores.keys)
       try? JSONEncoder().encode(checked).write(to: file, options: .atomic)
     }

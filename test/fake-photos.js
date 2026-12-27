@@ -23,11 +23,12 @@ export async function fakePhotos({ days = {}, access = 'authorized', sample, loo
     if (u.pathname === '/here') return json({ ids: Object.fromEntries(known.filter(([, s]) => ids.includes(s)).map(([id, s]) => [s, id])) });
     if (u.pathname === '/videos') { const day = u.searchParams.get('day'); return json({ day, videos: state.days[day] ?? [] }); }
     if (u.pathname === '/album/add' && q.method === 'POST') { if (!album.includes(id)) album.push(id); return json({ videos: album }); }
+    if (u.pathname === '/locate' && q.method === 'POST') { (state.located ??= []).push(id); return state.notShown ? json({ error: state.notShown }, 502) : json({}); }
     const hue = [...(id ?? '')].reduce((n, c) => n + c.charCodeAt(0) * 37, 0) % 360;
     if (u.pathname === '/thumb' && state.noThumb?.includes(id)) return json({ error: 'no thumbnail' }, 502);
     if (u.pathname === '/thumb') { s.writeHead(200, { 'Content-Type': 'image/svg+xml' }); return s.end(scene(hue, looks[id])); }
     if (u.pathname === '/video' && state.slow?.[id]) await state.slow[id]; // Pretends the video is still coming from iCloud.
-    if (u.pathname === '/video' && state.broken?.includes(id)) return json({ error: 'not in iCloud' }, 502);
+    if (u.pathname === '/video' && state.broken?.includes(id)) { if (state.swaps) state.access = 'unavailable'; return json({ error: 'not in iCloud' }, 502); }
     if (u.pathname === '/video' && sample) {
       const b = fs.readFileSync(sample), m = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? '');
       const lo = m ? Number(m[1]) : 0, hi = m?.[2] ? Math.min(Number(m[2]), b.length - 1) : b.length - 1;
@@ -40,10 +41,12 @@ export async function fakePhotos({ days = {}, access = 'authorized', sample, loo
   return Object.assign(state, { link: { port: server.address().port, token }, close: () => { server.closeAllConnections(); server.close(); } });
 }
 
+/** The date `n` days ago. Counts calendar days: steps of 24 hours land on one day twice when the clocks change. */
+export const day = (n) => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate() - n, 12).toLocaleDateString('sv'); };
 export const video = (id, day, time, seconds = 12, width = 1080, height = 1920) => ({ id, day, created: `${day}T${time}:00Z`, seconds, width, height });
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [sample] = process.argv.slice(2), d = (n) => { const x = new Date(Date.now() - n * 864e5); return x.toLocaleDateString('sv'); };
+  const [sample] = process.argv.slice(2), d = day;
   const days = {};
   for (const v of [video('a/L0/001', d(1), '18:10', 6), video('b/L0/001', d(1), '18:31', 6), video('c/L0/001', d(1), '18:33', 6, 1920, 1080), video('d/L0/001', d(3), '19:05', 6), video('e/L0/001', d(3), '19:09', 817), video('f/L0/001', d(9), '18:00', 6), video('old/L0/001', d(90), '18:00', 6)]) (days[v.day] ??= []).push(v);
   console.log(JSON.stringify((await fakePhotos({ days, sample })).link));

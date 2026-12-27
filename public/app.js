@@ -1,10 +1,11 @@
 // Diabord's screens: Working on, Videos, Tricks, Learned, Settings.
+import * as rules from './rules.js';
+import { KIND, TYPES, date, youtube } from './rules.js';
+
 const $ = (id) => document.getElementById(id);
 const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt() + ';');
 
 const STATUS = { '': 'Not started', next: 'Up next', practicing: 'Working on', learned: 'Learned' };
-const KIND = { how: 'Taught to me', me: 'Me' };
-const TYPES = ['1D', '2D', '3D', 'Vertax'];
 const PC = document.documentElement.dataset.on === 'windows', HERE = PC ? 'this PC' : 'this Mac'; // On Windows videos come from folders, not from Photos.
 const LONG = PC ? Infinity : 180; // Longer videos wait for a click, because all of it has to come from iCloud first.
 const GETTING = PC ? 'Getting it…' : 'Getting it from iCloud…', OTHER = PC ? 'Ctrl ↩' : '⌘↩';
@@ -35,7 +36,8 @@ function problem(text) { $('alert').textContent = text; $('alert').hidden = !tex
 async function ask(url, body) {
   const r = await fetch(url, body && { method: 'POST', headers: { 'X-Diabord': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true });
   const o = await r.json().catch(() => ({ error: 'Diabord’s server gave an unexpected answer' }));
-  if (!r.ok) throw new Error(o.error);
+  if (o.photos && !r.ok) access = o.photos; // Diabord can't get at your videos any more.
+  if (!r.ok) throw new Error((o.photos && photosTrouble()) || o.error);
   return o;
 }
 function update(state) {
@@ -109,25 +111,14 @@ const farText = () => `Looking through ${PC ? 'your videos' : 'Photos'}${far?.of
 
 const T = (id) => db.tricks.find((t) => t.id === id);
 const options = () => db.settings ?? { theme: 'auto' };
-const clips = (t, kind) => db.videos.filter((v) => v.trick === t.id && (!kind || v.kind === kind));
-const name = (t) => { if (t.en || t.zh) return t.en || t.zh; const by = clips(t).find((c) => c.by)?.by; return by ? `${by}’s trick` : 'No name yet'; };
+const clips = (t, kind) => rules.clips(db, t, kind);
+const name = (t) => rules.name(db, t);
 const toName = () => db.videos.filter((v) => v.sure && !v.hidden && !v.trick);
-const formats = {}; // Making one of these is slow, and with thousands of videos dates are written thousands of times.
-const date = (d, o) => (formats[JSON.stringify(o)] ??= new Intl.DateTimeFormat('en-US', o)).format(new Date(d + 'T12:00'));
-const short = (d) => date(d, { month: 'short', day: 'numeric', ...(d.slice(0, 4) !== db.today.slice(0, 4) && { year: 'numeric' }) });
+const short = (d) => rules.short(db, d);
 const month = (d) => date(d, { month: 'long', year: 'numeric' });
 const clock = (at) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 const length = (s) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
-const same = (s = '') => {
-  s = s.trim().toLowerCase();
-  if (!s) return null;
-  const zh = db.tricks.filter((t) => t.zh === s);
-  return db.tricks.find((t) => t.en.toLowerCase() === s) ?? (zh.length === 1 ? zh[0] : null);
-};
-const guessType = (s) => (/vertax|直立/i.test(s) ? 'Vertax' : /\b3d(ia)?\b|三鈴/i.test(s) ? '3D' : /\b2d(ia)?\b|雙鈴|2 diabolo/i.test(s) ? '2D' : /\b1d(ia)?\b|單鈴/i.test(s) ? '1D' : S.newType);
 const safeLink = (s) => { try { const u = new URL(s); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; } };
-const youtube = (s) => /^https:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/)|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(s)?.[1];
-const words = (s) => s.toLowerCase().split(/\s+/).filter(Boolean);
 
 /* ---------- Pieces of a page ---------- */
 
@@ -141,6 +132,7 @@ const seg = (a, options, on, label) => `<span class="seg" role="group" aria-labe
 const types = TYPES.map((t) => [t, t]);
 const pick = (id, value, hint, cls = '') => `<div class="pick"><input id="${id}" class="${cls}" value="${E(value)}" placeholder="${hint}" aria-label="${hint}" role="combobox" aria-expanded="false" aria-controls="${id}-list" aria-autocomplete="list" autocomplete="off" spellcheck="false"><ul id="${id}-list" role="listbox" hidden></ul></div>`;
 const player = (v, mode) => `<div class="player" data-player="${E(v.photo)}" data-mode="${mode}" data-seconds="${v.seconds}" style="aspect-ratio:${v.width}/${v.height};max-width:calc(70vh*${(v.width / v.height).toFixed(4)})"></div>`;
+const locate = (v) => `<button class="lk" data-a="locate" data-v="${E(v.photo)}">Show in ${PC ? 'File Explorer' : 'Photos'}</button>`; // Where the video is kept.
 const tick = (t) => { const on = t.status === 'learned', say = on ? 'Learned. Click to put it back in Working on' : 'Mark as learned'; return `<button class="tick" data-a="tick" data-v="${t.id}" aria-pressed="${on}" title="${say}" aria-label="${E(name(t))}: ${say}">${svg('<path d="M5.5 10.4l3 3 6-7"/>')}</button>`; };
 const star = (t) => { const on = t.status === 'practicing', say = on ? 'Stop working on it' : 'Work on this'; return `<button class="star" data-a="star" data-v="${t.id}" aria-pressed="${on}" title="${say}" aria-label="${E(name(t))}: ${say}">${svg(STAR, '', on)}</button>`; };
 
@@ -194,18 +186,7 @@ function photosTrouble() {
   return '';
 }
 
-/** Videos that match the search box and the chosen filter. */
-function shownVideos() {
-  const w = words(S.vq);
-  return db.videos.filter((v) => {
-    if (v.hidden || (S.vf === 'maybe') !== !v.sure) return false;
-    if ((S.vf === 'name' && v.trick) || (KIND[S.vf] && v.kind !== S.vf)) return false;
-    if (!w.length) return true;
-    const t = v.trick && T(v.trick);
-    const text = [t ? `${name(t)} ${t.zh} ${t.type} ${t.note}` : 'no name yet', v.by, v.note, KIND[v.kind], date(v.day, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), short(v.day)].join(' ').toLowerCase().replaceAll(',', '');
-    return w.every((x) => (/^\d{4}-\d\d/.test(x) ? v.day.startsWith(x) : /^\d{1,2}$/.test(x) ? new RegExp(`(^|[^\\p{L}\\d])${x}([^\\p{L}\\d]|$)`, 'u').test(text) : text.includes(x)));
-  });
-}
+const shownVideos = () => rules.findVideos(db, S.vq, S.vf);
 
 function videoGrid() {
   const list = shownVideos(), by = Map.groupBy(list, (v) => month(v.day));
@@ -220,7 +201,7 @@ function videoGrid() {
 }
 
 /** The same questions for one video or many: which trick, who taught it, who is in it. */
-const known = (d) => (d.trick ? T(d.trick) : same(d.en));
+const known = (d) => (d.trick ? T(d.trick) : rules.named(db.tricks, d.en));
 const typeOf = (d) => d.type ?? known(d)?.type ?? S.newType; // Your choice, else the trick's own type, else the last one used.
 const typePick = (d) => `<div id="type">${seg('newType', types, typeOf(d), 'Type')}<span class="s m" ${known(d) && typeOf(d) !== known(d).type ? '' : 'hidden'}>Changes the type for the whole trick</span></div>`;
 /** Shows the type that fits the name in the box, without redrawing the page. */
@@ -231,7 +212,7 @@ function retype(d) {
 
 const VIEW = {
   practice() {
-    const list = (status) => db.tricks.filter((t) => t.status === status).sort((a, b) => a.place - b.place), now = list('practicing'), next = list('next');
+    const now = rules.list(db, 'practicing'), next = rules.list(db, 'next');
     return `<h1>${ICON.practice}Working on</h1><div class="list" data-list="practicing">${now.map((t) => row(t, undefined, sooner(t))).join('')}</div>
       ${now.length ? '' : '<p class="m" style="margin-bottom:12px">Nothing yet. Add a trick here, or click the star next to one in Tricks.</p>'}
       ${adder('Add a trick, or paste a YouTube link', 'practicing')}
@@ -273,7 +254,7 @@ const VIEW = {
     const save = (k, key) => `<button class="btn ${!v.kind || v.kind === k ? 'pri' : ''}" data-a="save" data-v="${k}">${KIND[k]}<kbd>${key}</kbd></button>`;
     return `<p class="crumb"><button class="lk" data-a="view" data-v="${S.home}">‹ ${S.home === 'library' ? 'All videos' : 'Videos'}</button><span class="m">${at + 1} of ${S.list.length}</span>
         <button class="lk" data-a="go" data-v="-1" ${at > 0 ? '' : 'disabled'}>Previous</button><button class="lk" data-a="go" data-v="1" ${at < S.list.length - 1 ? '' : 'disabled'}>Next</button></p>
-      <div class="sort ${v.width > v.height ? 'wide' : ''}"><div>${player(v, 'loop')}<p class="under"><button class="lk" data-a="slow" data-v="${E(v.photo)}" aria-pressed="false">Half speed</button></p></div><div class="form">
+      <div class="sort ${v.width > v.height ? 'wide' : ''}"><div>${player(v, 'loop')}<p class="under"><button class="lk" data-a="slow" data-v="${E(v.photo)}" aria-pressed="false">Half speed</button>${locate(v)}</p></div><div class="form">
         <p class="m s">${date(v.day, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}, ${clock(v.at)}</p>
         ${pick('tn', d.en, 'Which trick is this?', 'big')}
         <p class="s m">${t ? `<button class="lk" data-a="trick" data-v="${t.id}">Open this trick</button>` : 'Don’t know the name? Leave it empty, or name it after who taught you.'}</p>
@@ -292,7 +273,7 @@ const VIEW = {
   },
 
   learned() {
-    const l = db.tricks.filter((t) => t.status === 'learned').sort((a, b) => (a.learned_on < b.learned_on ? 1 : a.learned_on > b.learned_on ? -1 : 0));
+    const l = rules.list(db, 'learned');
     return `<h1>${ICON.learned}Learned</h1>${l.length ? [...Map.groupBy(l, (t) => month(t.learned_on))].map(([m, ts]) => `<h2>${m}<span class="m">${ts.length}</span></h2>${ts.map((t) => row(t, `${t.type}, learned ${short(t.learned_on)}`)).join('')}`).join('') : '<div class="empty"><b>Nothing here yet</b><p class="m">Tick the circle next to a trick when you’ve learned it. It leaves your other lists and is kept here.</p></div>'}`;
   },
 
@@ -326,7 +307,7 @@ const VIEW = {
       const l = clips(t, kind), c = l.find((x) => x.photo === S.shown[kind]) ?? l[0];
       if (!c) return empty && `<div><h3>${title}</h3>${none(empty)}</div>`;
       return `<div><h3>${title}</h3>${player(c, 'watch')}
-        <p class="under"><span>${short(c.day)}${c.by ? ', from ' + E(c.by) : ''}</span><button class="lk" data-a="slow" data-v="${E(c.photo)}" aria-pressed="false">Half speed</button><button class="lk" data-a="video" data-v="${E(c.photo)}">Edit</button></p>
+        <p class="under"><span>${short(c.day)}${c.by ? ', from ' + E(c.by) : ''}</span><button class="lk" data-a="slow" data-v="${E(c.photo)}" aria-pressed="false">Half speed</button>${locate(c)}<button class="lk" data-a="video" data-v="${E(c.photo)}">Edit</button></p>
         ${c.note ? `<p>${E(c.note)}</p>` : ''}
         ${l.length > 1 ? `<div class="film">${l.map((o) => `<button data-a="show" data-v="${kind}|${E(o.photo)}" aria-pressed="${o === c}" aria-label="Video from ${short(o.day)}">${pic(o.photo)}</button>`).join('')}</div>` : ''}</div>`;
     };
@@ -388,21 +369,8 @@ function bulkBar() {
 }
 
 function trickList() {
-  const w = words(S.q);
-  const all = db.tricks.filter((t) => t.listed && (!S.type || t.type === S.type));
-  const found = all.filter((t) => {
-    if (!w.length) return t.status !== 'learned'; // Learned tricks have their own screen, but search finds them.
-    const text = [name(t), t.zh, t.note, t.series, t.type, ...clips(t).flatMap((c) => [c.by, c.note])].join(' ').toLowerCase();
-    return w.every((x) => text.includes(x));
-  });
-  const group = (t) => t.series || 'Your tricks';
-  const sets = Map.groupBy(all, group), shown = Map.groupBy(found, group), order = (g) => (g === 'Your tricks' ? '0' : g.startsWith('Series') ? '1' + g : '2' + g);
   const line = (t) => `<div class="lib">${tick(t)}<button data-a="trick" data-v="${t.id}">${E(name(t))} <span class="m">${t.en ? E(t.zh) : ''}</span></button>${t.status === 'learned' ? '<span></span>' : plan(t)}<span class="m s" ${t.importance ? 'title="Importance"' : ''}>${t.importance || (t.series ? '' : t.type)}</span>${star(t)}</div>`;
-  const inOrder = (ts) => ts.sort((a, b) => (a.series ? a.id.localeCompare(b.id) : 0));
-  return [...(w.length ? shown : sets).keys()].sort((a, b) => order(a).localeCompare(order(b))).map((g) => {
-    const learned = sets.get(g).filter((t) => t.status === 'learned').length;
-    return `<h2>${E(g)}<span class="m">${learned ? `${learned} of ${sets.get(g).length} learned` : sets.get(g).length}</span></h2>${inOrder(shown.get(g) ?? []).map(line).join('')}`;
-  }).join('') || '<p class="m" style="padding:16px 0">No tricks match.</p>';
+  return rules.sets(db, S.q, S.type).map(({ title, learned, of, tricks }) => `<h2>${E(title)}<span class="m">${learned ? `${learned} of ${of} learned` : of}</span></h2>${tricks.map(line).join('')}`).join('') || '<p class="m" style="padding:16px 0">No tricks match.</p>';
 }
 
 /* ---------- Drawing ---------- */
@@ -494,7 +462,7 @@ function fillPlayer(el) {
     b.onclick = () => { b.remove(); then(); };
     el.append(b);
   };
-  let tries = 0;
+  let tries = 0, fails = 0;
   // The player gives up after a minute without an answer. So it gets the video only once all of it is on this Mac.
   const get = async () => {
     const since = Date.now();
@@ -507,8 +475,10 @@ function fillPlayer(el) {
     video.src = `/video?id=${id}`; play(video);
   };
   const failed = () => { say('');
+    const again = (html) => button(html, () => { tries = 0; get(); });
+    if (!allowed()) return again(`${photosTrouble()}<br><span class="s">Click to try again</span>`);
     if (PC) return button('This PC can’t play this video here.<br><span class="s">Click to open it in your video player</span>', () => { ask('/api/video/open', { photo: el.dataset.player }).catch((e) => problem(e.message)); failed(); });
-    button('Photos couldn’t get this video from iCloud.<br><span class="s">Click to try again</span>', () => { tries = 0; get(); }); };
+    again(fails++ ? 'Photos still can’t get this video.<br><span class="s">Quit Diabord and open it again, or click to try again</span>' : 'Photos couldn’t get this video.<br><span class="s">Click to try again</span>'); };
   el.broken = () => (tries++ ? failed() : get());
   if (seconds <= LONG) { setTimeout(() => { if (mine()) loop ? get() : video.src = `/video?id=${id}`; }, 400); return; }
   const gb = (seconds * MB_PER_SECOND) / 1000;
@@ -520,17 +490,10 @@ addEventListener('error', (e) => { if (e.target.matches?.('.v img, .tutorial img
 /* ---------- Picking a trick by name ---------- */
 
 const WHO = { by: () => S.draft, bb: () => S.bulk }; // The boxes for who taught you.
-/** People named before that fit what is typed, most used first. The same name in other capitals counts as one. */
-function people(typed) {
-  const said = typed.trim().toLowerCase(), all = Map.groupBy(db.videos.map((v) => v.by.trim()).filter(Boolean), (n) => n.toLowerCase());
-  const hits = [...all].filter(([k]) => said && k !== said && k.includes(said));
-  return hits.sort(([a, x], [b, y]) => b.startsWith(said) - a.startsWith(said) || y.length - x.length || a.localeCompare(b)).slice(0, 7).map(([k, n]) => n.find((x) => x !== k) ?? n[0]);
-}
 function suggest(input) {
-  const list = $(input.id + '-list'), words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
-  if (WHO[input.id]) return showList(input, list, people(input.value).map((n) => [n, E(n)]));
-  const rank = (t) => (t.en.toLowerCase().startsWith(words[0]) ? 0 : 1) + (t.status ? 0 : 2);
-  const hits = words.length ? db.tricks.filter((t) => (t.en || t.zh) && !(input.id === 'mg' && t.id === S.trick) && (t.listed || !['nt', 'nx', 'mg'].includes(input.id)) && words.every((w) => `${t.en} ${t.zh}`.toLowerCase().includes(w))).sort((a, b) => rank(a) - rank(b)).slice(0, 7) : [];
+  const list = $(input.id + '-list'), said = input.value;
+  if (WHO[input.id]) return showList(input, list, (said.trim() ? rules.people(db, said).slice(0, 7) : []).map((n) => [n, E(n)]));
+  const hits = rules.suggest(db, said, { except: input.id === 'mg' ? S.trick : null, listed: ['nt', 'nx', 'mg'].includes(input.id) }).slice(0, 7);
   showList(input, list, hits.map((t) => [t.id, `${E(name(t))} <span class="m s">${t.en ? E(t.zh) : ''}</span><span class="m s">${STATUS[t.status] === 'Not started' ? t.type : STATUS[t.status]}</span>`]));
 }
 function showList(input, list, rows) {
@@ -746,6 +709,7 @@ const DO = {
     ask('/api/cloud', {}).then(async (r) => { update(r.state); await released(); if (S.view === 'settings') draw(); }).catch(() => {}); // Your Mac may ask first, so nothing waits for this.
   },
   showData: () => ask('/api/data/show', {}).catch((e) => problem(e.message)),
+  locate: (photo) => { ask('/api/video/locate', { photo }).then(() => problem(''), (e) => problem(e.message)); }, // Your Mac may ask first, so nothing waits for this.
   retry() { access = null; return look(true); },
   addFolder: () => ask('/api/folders/add', {}).then((r) => { places = r.places; access = 'authorized'; look(true); }).catch((e) => problem(e.message)),
   removeFolder: (folder) => ask('/api/folders/remove', { folder }).then((r) => { places = r.places; look(true); }).catch((e) => problem(e.message)),
@@ -799,10 +763,10 @@ addEventListener('mousedown', (e) => { if (e.target.closest('[data-pick]') || (e
 
 addEventListener('submit', async (e) => {
   e.preventDefault();
-  const input = e.target.querySelector('input'), said = input.value.trim(), link = /https?:\/\/\S+/.exec(said)?.[0] ?? '', en = said.replace(link, '').trim();
-  if (!said) return; // Also after a second Return: the box is empty by then.
+  const input = e.target.querySelector('input'), { en, link } = rules.nameAndLink(input.value);
+  if (!en && !link) return; // Also after a second Return: the box is empty by then.
   if (link && !en && !youtube(link)) { problem('Type a name in front of the link.'); return input.focus(); }
-  await add(input, { en, link, type: guessType(en), status: e.target.dataset.to });
+  await add(input, { en, link, type: rules.guessType(en) ?? S.newType, status: e.target.dataset.to });
 });
 
 addEventListener('input', (e) => {

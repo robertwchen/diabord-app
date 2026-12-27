@@ -9,7 +9,7 @@ import { createInterface } from 'node:readline';
 import { createServer } from '../../server/index.js';
 import { PC } from '../../server/db.js';
 import { connectPhotos } from '../../server/photos.js';
-import { fakePhotos, video } from '../fake-photos.js';
+import { day, fakePhotos, video } from '../fake-photos.js';
 import { openChromium } from './chromium.mjs';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diabord-ui-')), shots = process.argv[2], bin = path.join(dir, 'web'), sample = PC ? path.join(import.meta.dirname, '../windows/player.mp4') : path.join(dir, 'sample.mp4');
@@ -17,7 +17,7 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
 if (!PC) execFileSync('swiftc', ['-o', bin, path.join(import.meta.dirname, 'web.swift')], { stdio: ['ignore', 'ignore', 'inherit'] });
 if (!PC) execFileSync(bin, ['sample', sample]);
 
-const day = (n) => new Date(Date.now() - n * 864e5).toLocaleDateString('sv'), days = {};
+const days = {};
 for (let n = 0; n < 150; n++) days[day(n)] = [0, 1, 2].map((k) => video(`v${n}-${k}`, day(n), `1${5 + k}:10`, n === 3 && k === 0 ? 400 : 5));
 const photos = await fakePhotos({ days, sample });
 let app;
@@ -415,8 +415,27 @@ else await step('a long video says how large it is and waits for a click, and on
   await js(`$('.player .start').click(); await until(() => $('video')?.currentTime > 0, 'the long one playing')`);
   photos.broken = ['v4-0'];
   await js(`await screen('videos'); await click('[data-v="v4-0"]'); await until(() => /couldn’t get this video/.test(text('.player')), 'saying it failed')`);
+  await js(`$('.player .start').click(); await until(() => /still can’t get this video.*Quit Diabord and open it again/.test(text('.player')), 'saying what else helps')`);
   photos.broken = [];
   await js(`$('.player .start').click(); await until(() => $('video')?.currentTime > 0, 'playing after trying again')`);
+});
+await step('a video says where it is kept, on its own page and with its trick, and a refusal is shown', async () => {
+  const label = PC ? 'Show in File Explorer' : 'Show in Photos'; photos.located = [];
+  await js(`await screen('videos'); await click('[data-v="v1-0"]')`);
+  assert.equal(await js(`return text('[data-a=locate]')`), label);
+  await js(`await click('[data-a=locate]'); await until(() => $('.sort'), 'staying on the page')`);
+  photos.notShown = 'macOS doesn’t let Diabord open Photos.';
+  await js(`await click('[data-a=locate]'); await until(() => /doesn’t let Diabord open Photos/.test(text('#alert')), 'saying why')`);
+  photos.notShown = '';
+  await js(`await click('.form [data-a=trick]'); await until(() => $('.pair [data-a=locate]')); await click('.pair [data-a=locate]'); await until(() => $('#alert').hidden, 'the message going away')`);
+  assert.deepEqual([photos.located.length, photos.located[0], await js(`return text('.pair [data-a=locate]')`)], [3, 'v1-0', label]);
+});
+await step('if the videos can’t be reached any more while Diabord is open, the video says to open Diabord again', async () => {
+  photos.broken = ['v4-0']; photos.swaps = true;
+  await js(`await screen('videos'); await click('[data-v="v4-0"]'); await until(() => /${PC ? 'Close it and open it again' : 'Quit Diabord and open it again'}/.test(text('.player')), 'saying what to do')`);
+  photos.broken = []; photos.swaps = false; photos.access = 'authorized';
+  await js(`$('.player .start').click(); await until(() => $('video')?.currentTime > 0, 'playing again')`);
+  await load();
 });
 if (PC) await step('if Diabord can’t get at the folders it says so, and works again once it can', async () => {
   photos.access = OFF; await load();

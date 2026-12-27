@@ -11,9 +11,10 @@ import { DATA, PC, openStore, bringData, BadRequest, today } from './db.js';
 import { connectPhotos } from './photos.js';
 import { DRIVE, connectCloud } from './cloud.js';
 import { findNew, score } from './finder.js';
+import { linked, youtube } from '../public/rules.js';
 
 const PUBLIC = path.resolve(import.meta.dirname, '../public');
-const FILES = { '/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css' };
+const FILES = { '/': 'index.html', '/app.js': 'app.js', '/rules.js': 'rules.js', '/style.css': 'style.css' };
 const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8' };
 const RECENT_DAYS = 90;
 const DAY = /^\d{4}-\d\d-\d\d$/;
@@ -29,11 +30,9 @@ function daysBack(from, count) {
   return Array.from({ length: count }, (_, n) => new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10));
 }
 
-const youtubeId = (link) => /^https:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/)|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(link)?.[1];
-
 /** The title of a YouTube video, so a pasted link can name its trick. Only ever asks YouTube, and only about that video. */
 async function youtubeTitle(link) {
-  const id = youtubeId(link);
+  const id = youtube(link);
   if (!id) return '';
   try {
     const r = await fetch(`https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=${id}`, { signal: AbortSignal.timeout(5000) });
@@ -129,6 +128,12 @@ export function createServer({ dir, port, photos, key = randomBytes(32).toString
     return Promise.race([later, mine ?? Promise.race(getting.values()).then(() => ({ ready: false }))]);
   }
 
+  /** What to answer when Diabord can't get at the videos right now, or null when it can. */
+  async function closed() {
+    const status = await photos.status();
+    return photos.can(status) ? null : { error: 'no Photos access', photos: status };
+  }
+
   const server = http.createServer(async (q, s) => {
     const head = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin',
       'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
@@ -165,12 +170,10 @@ export function createServer({ dir, port, photos, key = randomBytes(32).toString
         if (p === '/api/data/show') { if (PC) execFile('explorer.exe', [`/select,"${store.file}"`], { windowsVerbatimArguments: true }, () => {}); else execFile('/usr/bin/open', ['-R', store.file]); return json({}); }
         if (PC && p === '/api/folders/add') { await photos.addFolder(); return json({ places: await photos.folders() }); }
         if (PC && p === '/api/folders/remove') { await photos.removeFolder(String(b.folder)); return json({ places: await photos.folders() }); }
+        if (p === '/api/video/locate') { const no = await closed() ?? await photos.locate(String(b.photo)); return json(no, no.photos ? 409 : no.error ? 502 : 200); }
         if (PC && p === '/api/video/open') { await photos.open(String(b.photo)); return json({}); }
         if (p === '/api/photos/settings') { execFile('/usr/bin/open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_Photos']); return json({}); }
-        if (p === '/api/trick/add' && b.link && !b.en && !b.trick) {
-          const id = youtubeId(b.link), had = id && store.state().tricks.find((t) => youtubeId(t.link) === id);
-          if (had) b.trick = had.id; else b.en = await youtubeTitle(b.link);
-        }
+        if (p === '/api/trick/add' && b.link && !b.en && !b.trick && !linked(store.state().tricks, b.link)) b.en = await youtubeTitle(b.link);
         const r = store.act(p.slice(5), b);
         albumSoon();
         return json({ ...r, state: state() });
@@ -197,13 +200,13 @@ export function createServer({ dir, port, photos, key = randomBytes(32).toString
         return json({ photos: status, videos: videos.sort((a, b) => (a.at < b.at ? 1 : -1)), next: from >= oldest ? from : null });
       }
       if (p === '/api/ready') {
-        if (!photos.can(await photos.status())) return json({ error: 'no Photos access' }, 409);
-        const r = await ready(u.searchParams.get('id') ?? '');
-        return json(r, r.error ? 502 : 200);
+        const no = await closed(), r = no ?? await ready(u.searchParams.get('id') ?? '');
+        const why = no ?? (r.error ? await closed() : null); // Photos sometimes only notices while it tries.
+        return why ? json(why, 409) : json(r, r.error ? 502 : 200);
       }
       if (p === '/thumb' || p === '/video') {
         const id = u.searchParams.get('id') ?? '';
-        if (!photos.can(await photos.status())) return json({ error: 'no Photos access' }, 409);
+        const no = await closed(); if (no) return json(no, 409);
         const r = await photos.media(`${p}?id=${encodeURIComponent(id)}${p === '/thumb' ? '&size=480' : ''}`, q.headers.range ? { Range: q.headers.range } : {});
         const pass = {};
         for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) if (r.headers[h]) pass[h] = r.headers[h];

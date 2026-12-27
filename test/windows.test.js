@@ -74,15 +74,15 @@ test('picks the most trustworthy date', () => {
 async function pc(t, more = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'diabord-pc-'))), at = (...p) => path.join(dir, ...p), here = at('here');
   for (const d of ['Pictures', 'Videos', 'Elsewhere']) fs.mkdirSync(at(d));
-  const asked = [], shown = [], pick = [], still = []; // still: what has to be closed first, because Windows deletes nothing that is open.
+  const asked = [], shown = [], located = [], pick = [], still = []; // still: what has to be closed first, because Windows deletes nothing that is open.
   const open = (o) => openVideos({ dir: here, usual: [at('Pictures'), at('Videos')], picture: async (p, side) => { asked.push([path.basename(p), side]); return p.includes('unseen') ? Promise.reject(new Error('no')) : Buffer.from('jpeg of ' + path.basename(p)); },
-    rate: async (files) => files.map(() => 0.9), choose: async () => pick.shift(), show: (p) => shown.push(p), ...more, ...o });
+    rate: async (files) => files.map(() => 0.9), choose: async () => pick.shift(), show: (p) => shown.push(p), locate: (p) => located.push(p), ...more, ...o });
   let v = await open();
   t.after(async () => { for (const f of still) await f(); v.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); });
   const put = (from, ...to) => { fs.mkdirSync(path.dirname(at(...to)), { recursive: true }); fs.copyFileSync(from, at(...to)); return at(...to); };
   /** A video like wide.mp4, but not the same one: a box at the end that players skip. */
   const other = (text, ...to) => { const p = put(WIDE, ...to); fs.appendFileSync(p, box('free', Buffer.from(text))); return p; };
-  return { at, asked, shown, pick, put, other, first: (f) => still.push(f), link: () => connectPhotos(v.link), raw: () => v.link, again: async (o) => { v.close(); v = await open(o); } };
+  return { at, asked, shown, located, pick, put, other, first: (f) => still.push(f), link: () => connectPhotos(v.link), raw: () => v.link, again: async (o) => { v.close(); v = await open(o); } };
 }
 
 test('looks nowhere before you say so, then in the usual folders and the ones inside them', async (t) => {
@@ -155,7 +155,7 @@ test('knows a file that is only in the cloud on Windows', { skip: process.platfo
 });
 
 test('keeps pictures, plays any part of a video, and opens it in the PC’s own player', async (t) => {
-  const { at, put, other, link, asked, shown } = await pc(t), p = put(WIDE, 'Videos', 'a.mp4'); other('x', 'Videos', 'unseen.mp4');
+  const { at, put, other, link, asked, shown, located } = await pc(t), p = put(WIDE, 'Videos', 'a.mp4'); other('x', 'Videos', 'unseen.mp4');
   await link().ask();
   const all = await link().all(), get = async (url, headers) => { const r = await link().media(url, headers), b = []; for await (const c of r) b.push(c); return [r.statusCode, Buffer.concat(b), r.headers]; };
   const by = async (name) => { for (const v of all) { const [code, b] = await get('/thumb?id=' + v.id); if (code === 200 ? b.includes(name) : name === 'unseen') return v.id; } }, id = await by('a.mp4'), bad = await by('unseen');
@@ -172,6 +172,8 @@ test('keeps pictures, plays any part of a video, and opens it in the PC’s own 
   assert.equal((await get('/video?id=' + id, { Range: 'bytes=9999999-' }))[0], 416);
   assert.equal((await get('/video?id=f-no'))[0], 404);
   await link().open(id); await link().open('../../secret'); assert.deepEqual(shown, [p]);
+  assert.deepEqual([await link().locate(id), located], [{}, [p]]);
+  assert.match((await link().locate('../../secret')).error, /isn’t in your folders any more/); assert.equal(located.length, 1);
   fs.rmSync(p); assert.equal((await get('/video?id=' + id))[0], 502, 'gone since the last look');
   void at;
 });

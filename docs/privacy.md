@@ -6,6 +6,7 @@ Short version: everything stays on your computer, unless you turn on a copy in y
 
 - **Photos:** with Full Access it can see your whole library. It looks only at videos: their preview picture, date, size and length. It plays the ones you open. All of this happens on your Mac.
 - **What it never does:** edit, move, delete or upload anything in Photos.
+- **Show in Photos:** this link under a video opens Photos at that video. The first time, your Mac asks whether Diabord may control Photos. Diabord uses that only for this link.
 - **The one thing it can add:** if you turn on the practice album in Settings, it puts your teaching videos in an album called “Diabolo: practicing”. This is off to begin with.
 
 You can take the access away at any time: System Settings, Privacy & Security, Photos.

@@ -3,11 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { judge, together, wanted } from '../public/rules.js';
 
 const MODEL = path.resolve(import.meta.dirname, '../finder/model.json');
-const SURE = 0.5, MAYBE = 0.1;       // See finder/model.json for how often this is right.
-const SHORTEST = 1.5;                // Seconds. Anything shorter is an accidental tap.
-const SAME_SESSION = 30 * 60e3;      // Clips filmed close to a known one are offered as well.
 
 /** Scores for picture files, in order: 0 to 1, or null when a picture could not be read. tool: the built finder. */
 export function score(tool, files, signal) {
@@ -25,18 +23,13 @@ export function score(tool, files, signal) {
   });
 }
 
-const near = (a, b) => Math.abs(Date.parse(a.at) - Date.parse(b.at)) < SAME_SESSION;
-
 /** Looks at videos not seen before, in the order given, and saves the diabolo ones. Returns how many it added.
     so is kept up to date while it works: how many are done, of how many, and how many were added. signal stops it; the part it was at is done again next time. */
 export async function findNew({ store, photos, videos, rate, so = {}, signal }) {
-  const { longest, earlier } = store.settings(), limit = (v) => (earlier && v.day < earlier.before ? Math.max(longest, earlier.longest) : longest); // Longer ones can be added by hand.
-  const fresh = videos.filter((v) => v.seconds >= SHORTEST && v.seconds <= limit(v) && store.isNew(v.id));
+  const settings = store.settings(), fresh = videos.filter((v) => wanted(settings, v) && store.isNew(v.id));
   Object.assign(so, { done: 0, of: fresh.length, added: 0 });
   while (fresh.length) {
-    let size = Math.min(30, fresh.length);
-    while (size < Math.min(90, fresh.length) && near(fresh[size], fresh[size - 1])) size++; // One session is judged together.
-    const part = fresh.splice(0, size), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diabord-'));
+    const part = fresh.splice(0, together(fresh)), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diabord-'));
     try {
       const got = [], todo = part.map((v, n) => [v, path.join(dir, `${n}.jpg`)]);
       await Promise.all(Array.from({ length: 6 }, async () => {
@@ -48,11 +41,8 @@ export async function findNew({ store, photos, videos, rate, so = {}, signal }) 
       }));
       const scores = got.length ? await rate(got.map((e) => e[1]), signal) : [];
       signal?.throwIfAborted();
-      const known = store.sureTimes().concat(got.filter((_, i) => scores[i] >= SURE).map(([v]) => v.at));
-      const results = got.map(([v], i) => {
-        const sure = scores[i] >= SURE;
-        return { video: v, sure, found: sure || scores[i] >= MAYBE || known.some((at) => near(v, { at })) };
-      });
+      const videos = got.map(([v]) => v), says = judge(videos, scores, store.sureTimes().map((at) => ({ at })));
+      const results = videos.map((video, n) => ({ video, found: !!says[n], sure: says[n] === 'sure' }));
       store.checked(results);
       so.done += part.length; so.added += results.filter((r) => r.found).length;
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }

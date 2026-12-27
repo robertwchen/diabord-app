@@ -20,7 +20,19 @@ func dayFormatter() -> DateFormatter {
   return f
 }
 
+/// Photos can swap its library while Diabord is open, after a repair for example. What Diabord knows of it is then out of date until it is opened again.
+var swapped = false
+func notice(_ e: Any?) {
+  guard let e = e as? NSError else { return }
+  if e.domain == "com.apple.photos.error", e.code == 41004 { swapped = true } // "Could not resolve object ID"
+  e.underlyingErrors.forEach(notice)
+}
+
 func authName() -> String {
+  let name = permission()
+  return ["authorized", "limited"].contains(name) && (swapped || PHPhotoLibrary.shared().unavailabilityReason != nil) ? "unavailable" : name
+}
+func permission() -> String {
   switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
   case .authorized: return "authorized"
   case .limited: return "limited"
@@ -65,6 +77,7 @@ func fileURL(_ a: PHAsset, original: Bool = false, _ done: @escaping (URL?, Stri
     if let u = (av as? AVURLAsset)?.url { return done(u, "") }
     // Slow-motion and edited clips have no single file, so fall back to the original.
     if !original { return fileURL(a, original: true, done) }
+    notice(info?[PHImageErrorKey])
     done(nil, (info?[PHImageErrorKey] as? Error)?.localizedDescription ?? "no video file")
   }
 }
@@ -75,10 +88,24 @@ func thumbnail(_ a: PHAsset, side: Int, _ done: @escaping (Data?) -> Void) {
   o.deliveryMode = .highQualityFormat
   o.resizeMode = .fast
   PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: side, height: side),
-                                        contentMode: .aspectFit, options: o) { img, _ in
+                                        contentMode: .aspectFit, options: o) { img, info in
+    notice(info?[PHImageErrorKey])
     guard let t = img?.tiffRepresentation, let r = NSBitmapImageRep(data: t) else { return done(nil) }
     done(r.representation(using: .jpeg, properties: [.compressionFactor: 0.8]))
   }
+}
+
+/// Opens Photos at the video. Only Photos can do that, so the first time macOS asks whether Diabord may tell it to.
+func showInPhotos(_ a: PHAsset, _ done: @escaping (String?) -> Void) {
+  let p = Process(), said = Pipe()
+  p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+  p.arguments = ["on run {video}", "tell application \"Photos\"", "activate", "spotlight media item id video", "end tell", "end run"].flatMap { ["-e", $0] } + [a.localIdentifier]
+  p.standardError = said
+  p.terminationHandler = { p in
+    let why = String(decoding: said.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    done(p.terminationStatus == 0 ? nil : why.contains("-1743") ? "macOS doesn’t let Diabord open Photos. Turn it on in System Settings, under Privacy & Security, Automation, Diabord." : "Photos couldn’t show this video.")
+  }
+  do { try p.run() } catch { done("Photos couldn’t show this video.") }
 }
 
 let albumTitle = "Diabolo: practicing"
@@ -145,7 +172,7 @@ final class Client {
     let lines = text.components(separatedBy: "\r\n")
     let first = lines[0].split(separator: " ")
     guard first.count == 3, let u = URLComponents(string: String(first[1])),
-          first[0] == (["/album/add", "/ask"].contains(u.path) ? "POST" : "GET") else {
+          first[0] == (["/album/add", "/ask", "/locate"].contains(u.path) ? "POST" : "GET") else {
       return fail("405 Method Not Allowed", "method not allowed")
     }
     var h: [String: String] = [:]
@@ -194,6 +221,11 @@ final class Client {
       guard let a = asset(q["id"]) else { return fail("404 Not Found", "no such video") }
       fileURL(a) { url, why in
         if let url { self.stream(url, h["range"]) } else { self.fail("502 Bad Gateway", why) }
+      }
+    case "/locate":
+      guard let a = asset(q["id"]) else { return fail("404 Not Found", "This video isn’t in Photos on this Mac right now.") }
+      showInPhotos(a) { why in
+        if let why { self.fail("502 Bad Gateway", why) } else { self.json([:]) }
       }
     case "/album":
       json(["exists": practiceAlbum() != nil, "videos": albumVideoIDs()])

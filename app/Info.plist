@@ -11,6 +11,7 @@
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>NSAppleEventsUsageDescription</key><string>“Show in Photos” opens Photos at the video you are watching. Diabord asks Photos for nothing else this way.</string>
 <key>NSFileProviderDomainUsageDescription</key><string>You turned on “Copy in iCloud Drive” in Diabord’s Settings. It keeps a copy of your names and notes there, in the folder “Diabord”.</string>
 <key>NSPhotoLibraryUsageDescription</key><string>Diabord finds your diabolo videos by day, plays them, and can keep an album of the ones you are practicing. It never deletes or edits your videos.</string>
 </dict></plist>

@@ -55,6 +55,8 @@ export function connectPhotos({ port, token }) {
     },
     media: (url, headers, signal) => request(url, { headers, signal, timeout: 15 * 60e3 }), // A long iCloud video can take minutes.
     addToAlbum: (id) => get('/album/add?id=' + encodeURIComponent(id), { method: 'POST' }),
+    /** Shows the video where it is kept, in Photos or in File Explorer. { error } says why not. The first time a Mac asks you, so it waits long. */
+    locate: async (id) => (await json('/locate?id=' + encodeURIComponent(id), { method: 'POST', timeout: 10 * 60e3 })).body,
     // Only on Windows:
     rate: async (files, signal) => (await get('/rate', { method: 'POST', body: { files }, timeout: 10 * 60e3, signal })).scores,
     folders: () => get('/folders'), // { folders, away: videos that are only in the cloud, unseen: ones this PC can't show }

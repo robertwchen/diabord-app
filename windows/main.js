@@ -60,7 +60,7 @@ async function start() {
   });
 
   eyes = await openEyes(env.DIABORD_PARTS ?? path.join(root, 'parts'));
-  videos = await openVideos({ dir: here, usual: usual(), picture: eyes.picture, rate: eyes.rate, show: (p) => shell.openPath(p),
+  videos = await openVideos({ dir: here, usual: usual(), picture: eyes.picture, rate: eyes.rate, show: (p) => shell.openPath(p), locate: (p) => shell.showItemInFolder(p),
     choose: async () => env.DIABORD_CHOOSE ?? (await dialog.showOpenDialog(win, { title: 'Where are your videos?', properties: ['openDirectory'] })).filePaths[0] });
 
   // The page's key and the way to your videos go through a pipe, so no other program can read them. The server answers with its port.

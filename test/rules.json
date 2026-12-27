@@ -1,0 +1,281 @@
+{
+  "about": [
+    "What Diabord does, as cases that every version must pass: the Mac and Windows app (test/rules.test.js) and the iPhone app (ios/test/cases.swift).",
+    "Each case starts as a new user, with only the trick roadmap. do: what happens, in order. see: what is there afterwards.",
+    "Tricks from the roadmap go by their ID, such as D4. All others go by the name they are shown with.",
+    "refused: nothing may change. says: the message, without a full stop at its end."
+  ],
+  "cases": [
+    {
+      "case": "The type is guessed from the name",
+      "see": [
+        { "type": "3D start", "is": "3D" }, { "type": "my 3d", "is": "3D" }, { "type": "3Dia feed", "is": "3D" }, { "type": "三鈴起步", "is": "3D" }, { "type": "3D起步", "is": "3D" },
+        { "type": "2D fan", "is": "2D" }, { "type": "雙鈴轉轉", "is": "2D" }, { "type": "2 diabolo shuffle", "is": "2D" }, { "type": "1D grind", "is": "1D" }, { "type": "單鈴", "is": "1D" },
+        { "type": "Vertax genocide", "is": "Vertax" }, { "type": "直立鈴 2D", "is": "Vertax" },
+        { "type": "Elevator", "is": null }, { "type": "", "is": null }, { "type": "A13d", "is": null }, { "type": "3ds", "is": null }
+      ]
+    },
+    {
+      "case": "YouTube links are recognized in every form",
+      "see": [
+        { "youtube": "https://www.youtube.com/watch?v=UeUol1_HHkg", "is": "UeUol1_HHkg" },
+        { "youtube": "https://www.youtube.com/watch?list=PL1&v=UeUol1_HHkg&index=10", "is": "UeUol1_HHkg" },
+        { "youtube": "https://m.youtube.com/watch?v=UeUol1_HHkg", "is": "UeUol1_HHkg" },
+        { "youtube": "https://youtu.be/UeUol1_HHkg?t=30", "is": "UeUol1_HHkg" },
+        { "youtube": "https://youtube.com/shorts/UeUol1_HHkg", "is": "UeUol1_HHkg" },
+        { "youtube": "https://youtu.be/UeUol1_HHkgTooLong", "is": null },
+        { "youtube": "https://example.com/watch?v=UeUol1_HHkg", "is": null },
+        { "youtube": "", "is": null }
+      ]
+    },
+    {
+      "case": "A name and a link can be typed together",
+      "see": [
+        { "typed": "  Whip  ", "is": ["Whip", ""] },
+        { "typed": "Whip https://youtu.be/abcdefghijk", "is": ["Whip", "https://youtu.be/abcdefghijk"] },
+        { "typed": "Whip https://youtu.be/abcdefghijk slowly", "is": ["Whip slowly", "https://youtu.be/abcdefghijk"] },
+        { "typed": "https://youtu.be/abcdefghijk", "is": ["", "https://youtu.be/abcdefghijk"] },
+        { "typed": " ", "is": ["", ""] }
+      ]
+    },
+    {
+      "case": "A trick is known by its exact name, in small or capital letters",
+      "do": [
+        { "add": "Elevator", "to": "" }, { "edit": "Elevator", "zh": "C式電梯" },
+        { "add": "One", "to": "" }, { "edit": "One", "zh": "同名" }, { "add": "Two", "to": "" }, { "edit": "Two", "zh": "同名" }
+      ],
+      "see": [
+        { "named": "vortex", "is": "C6" }, { "named": "  VORTEX ", "is": "C6" }, { "named": "甜甜圈", "is": "C9" }, { "named": "Vort", "is": null }, { "named": "", "is": null },
+        { "named": "C式電梯", "is": "Elevator" }, { "named": "c式電梯", "is": "Elevator" }, { "named": "同名", "is": null }
+      ]
+    },
+    {
+      "case": "Two tricks with the same name: the one you moved last counts",
+      "do": [{ "add": "Twin", "to": "next" }, { "edit": "D1", "en": "Twin" }, { "move": "D1", "to": "practicing" }],
+      "see": [{ "named": "twin", "is": "D1" }]
+    },
+    {
+      "case": "New ones land on top of Working on, and at the end of Up next",
+      "do": [
+        { "move": "A2", "to": "practicing" }, { "move": "A3", "to": "practicing" }, { "move": "A4", "to": "practicing" },
+        { "move": "D1", "to": "next" }, { "move": "D2", "to": "next" }, { "move": "D3", "to": "next" }
+      ],
+      "see": [{ "list": "practicing", "is": ["A4", "A3", "A2"] }, { "list": "next", "is": ["D1", "D2", "D3"] }]
+    },
+    {
+      "case": "A dragged trick stays where you drop it",
+      "do": [
+        { "move": "A2", "to": "practicing" }, { "move": "A3", "to": "practicing" }, { "move": "A4", "to": "practicing" }, { "move": "D1", "to": "next" }, { "move": "D2", "to": "next" },
+        { "drag": "A2", "to": "practicing", "before": "A4" }, { "drag": "D2", "to": "practicing", "before": "A3" }, { "drag": "A4", "to": "next", "before": null },
+        { "move": "A5", "to": "next" }, { "move": "A6", "to": "practicing" }
+      ],
+      "see": [{ "list": "practicing", "is": ["A6", "A2", "D2", "A3"] }, { "list": "next", "is": ["D1", "A4", "A5"] }]
+    },
+    {
+      "case": "Learned keeps the day, and the newest is on top",
+      "do": [{ "move": "A3", "to": "practicing" }, { "move": "A3", "to": "learned" }, { "move": "A2", "to": "learned" }, { "move": "D4", "to": "learned" }, { "move": "D4", "to": "practicing" }],
+      "see": [
+        { "list": "learned", "is": ["A2", "A3"] }, { "list": "practicing", "is": ["D4"] },
+        { "trick": "A3", "is": { "status": "learned", "learned": true } }, { "trick": "D4", "is": { "status": "practicing", "learned": false } }
+      ]
+    },
+    {
+      "case": "Adding a trick: a new one, or the one you have",
+      "do": [
+        { "add": "My 3D start https://youtu.be/abcdefghijk", "to": "practicing" }, { "add": "vortex", "to": "next" }, { "add": "Park trick", "to": "" },
+        { "add": "my 3d START", "to": "next" }
+      ],
+      "see": [
+        { "trick": "My 3D start", "is": { "type": "3D", "link": "https://youtu.be/abcdefghijk", "status": "next" } },
+        { "list": "practicing", "is": [] }, { "list": "next", "is": ["C6", "My 3D start"] }, { "trick": "Park trick", "is": { "type": "2D", "status": "" } }
+      ]
+    },
+    {
+      "case": "A link goes to the trick that has none yet, also when it is in that list already",
+      "do": [
+        { "add": "Whip", "to": "practicing" }, { "add": "Whip https://youtu.be/abcdefghijk", "to": "practicing" }, { "add": "Whip https://youtu.be/zzzzzzzzzzz", "to": "practicing" },
+        { "add": "Vortex https://youtu.be/zzzzzzzzzzz", "to": "next" }
+      ],
+      "see": [{ "trick": "Whip", "is": { "link": "https://youtu.be/abcdefghijk", "status": "practicing" } }, { "trick": "C6", "is": { "link": "https://www.youtube.com/watch?v=4cfxlxITl54" } }]
+    },
+    {
+      "case": "A link alone finds the trick that has it",
+      "do": [{ "add": "https://youtu.be/UeUol1_HHkg?t=12", "to": "practicing" }],
+      "see": [{ "list": "practicing", "is": ["D4"] }, { "trick": "D4", "is": { "link": "https://www.youtube.com/watch?v=UeUol1_HHkg" } }]
+    },
+    {
+      "case": "Nothing, or an unknown link without a name, is not a trick",
+      "do": [{ "add": "  ", "to": "practicing", "refused": true }, { "add": "https://youtu.be/abcdefghijk", "to": "practicing", "refused": true }],
+      "see": [{ "list": "practicing", "is": [] }]
+    },
+    {
+      "case": "Naming a video",
+      "do": [
+        { "film": "a", "on": "2026-10-10 18:00" }, { "film": "b", "on": "2026-10-10 18:05" }, { "film": "c", "on": "2026-10-10 18:10" }, { "film": "d", "on": "2026-10-10 18:15" },
+        { "save": ["a"], "kind": "how", "name": " Whip ", "type": "1D", "by": " Mei ", "note": " Tilt first ", "says": "Saved to a new trick, Whip" },
+        { "save": ["b"], "kind": "me", "name": "whip", "says": "Saved to Whip" },
+        { "save": ["c"], "kind": "me", "name": "Park", "type": "2D", "says": "Saved as Park" },
+        { "save": ["d"], "kind": "how", "name": "", "type": "2D", "by": "Jun", "says": "Saved to a trick with no name yet" }
+      ],
+      "see": [
+        { "video": "a", "is": { "trick": "Whip", "kind": "how", "by": "Mei", "note": "Tilt first" } }, { "video": "b", "is": { "trick": "Whip", "kind": "me", "by": "", "note": "" } },
+        { "video": "c", "is": { "trick": "Park", "kind": "me" } }, { "video": "d", "is": { "trick": "Jun’s trick", "kind": "how" } }, { "trick": "Whip", "is": { "type": "1D" } }
+      ]
+    },
+    {
+      "case": "Naming several at once leaves out what you didn't fill in",
+      "do": [
+        { "film": "a", "on": "2026-10-10 18:00" }, { "film": "b", "on": "2026-10-10 18:05" },
+        { "save": ["a"], "kind": "how", "name": "Whip", "type": "2D", "by": "Mei", "note": "Slow" }, { "save": ["a", "b"], "kind": "how", "name": "Vortex", "says": "Saved 2 videos to Vortex" }
+      ],
+      "see": [
+        { "video": "a", "is": { "trick": "C6", "by": "Mei", "note": "Slow" } }, { "video": "b", "is": { "trick": "C6", "by": "", "note": "" } }
+      ]
+    },
+    {
+      "case": "Undo takes a name off again, with the trick it made",
+      "do": [
+        { "film": "a", "on": "2026-10-10 18:00" }, { "save": ["a"], "kind": "how", "name": "Vortex", "by": "Mei" },
+        { "save": ["a"], "kind": "how", "name": "Whip", "type": "2D", "by": "Jun" }, { "undo": true }
+      ],
+      "see": [{ "video": "a", "is": { "trick": "C6", "by": "Mei" } }, { "named": "Whip", "is": null }]
+    },
+    {
+      "case": "Removing the name, taking a video out, and bringing it back",
+      "do": [
+        { "film": "a", "on": "2026-10-10 18:00" }, { "film": "b", "on": "2026-10-10 18:05" }, { "film": "c", "on": "2026-10-10 18:10", "sure": false },
+        { "save": ["a"], "kind": "how", "name": "Vortex", "by": "Mei", "note": "Slow" }, { "clear": ["a"] }, { "save": ["b"], "kind": "how", "name": "Vortex", "by": "Jun" }, { "hide": ["b"] }, { "hide": ["c"] }, { "show": ["c"] }
+      ],
+      "see": [{ "video": "a", "is": { "trick": null, "kind": null, "by": "", "note": "" } }, { "find": "", "is": ["c", "a"] }, { "find": "", "in": "maybe", "is": [] }]
+    },
+    {
+      "case": "A video that comes back still has its name",
+      "do": [{ "film": "b", "on": "2026-10-10 18:05" }, { "save": ["b"], "kind": "how", "name": "Vortex", "by": "Jun" }, { "hide": ["b"] }, { "show": ["b"] }],
+      "see": [{ "video": "b", "is": { "trick": "C6", "kind": "how", "by": "Jun" } }]
+    },
+    {
+      "case": "A name that only a video of yourself has is not in Tricks, until someone teaches it",
+      "do": [
+        { "film": "a", "on": "2026-10-10 18:00" }, { "film": "b", "on": "2026-10-10 18:05" }, { "film": "c", "on": "2026-10-10 18:10" }, { "film": "d", "on": "2026-10-10 18:15" },
+        { "save": ["a"], "kind": "me", "name": "Zzz one", "type": "1D" }, { "save": ["b"], "kind": "me", "name": "Zzz two", "type": "1D" }, { "save": ["c"], "kind": "how", "name": "Zzz two" },
+        { "save": ["d"], "kind": "me", "name": "Zzz three", "type": "1D" }, { "add": "zzz three", "to": "" }
+      ],
+      "see": [
+        { "tricks": "", "type": "1D", "is": [["Your tricks", 0, 2, ["Zzz two", "Zzz three"]]] },
+        { "suggest": "zzz", "is": ["Zzz one", "Zzz two", "Zzz three"] }, { "suggest": "zzz", "listed": true, "is": ["Zzz two", "Zzz three"] }
+      ]
+    },
+    {
+      "case": "Tricks are grouped, counted and searched",
+      "do": [
+        { "add": "Whip", "to": "learned" }, { "move": "D4", "to": "learned" }, { "film": "a", "on": "2026-10-10 18:00" },
+        { "save": ["a"], "kind": "how", "name": "Vortex", "by": "Mei", "note": "Tilt first" }
+      ],
+      "see": [
+        { "tricks": "feed", "is": [["Series D: Fans, suns and FTS 迴旋", 1, 5, ["D4"]]] },
+        { "tricks": "tilt mei", "is": [["Series C: Wraps and sprinklers 繞線", 0, 13, ["C6"]]] },
+        { "tricks": "甜甜圈", "is": [["Series C: Wraps and sprinklers 繞線", 0, 13, ["C9", "CB", "CC"]]] },
+        { "tricks": "whip", "is": [["Your tricks", 1, 1, ["Whip"]]] },
+        { "tricks": "slow motion", "is": [["More advanced 2D", 0, 4, ["X2", "X3"]]] },
+        { "tricks": "nothing like it", "is": [] }, { "tricks": "", "type": "3D", "is": [] }
+      ]
+    },
+    {
+      "case": "The page Tricks has your own first, then the series, then the rest",
+      "do": [{ "add": "Whip", "to": "" }],
+      "see": [{
+        "tricks": "", "titles": true,
+        "is": ["Your tricks", "Series A: Starts and control 加速", "Series B: Trapezes 纏繞", "Series C: Wraps and sprinklers 繞線", "Series D: Fans, suns and FTS 迴旋", "Series E: Tosses and orbits 拋彈繞", "Series F: Stick releases 放棍", "More advanced 2D"]
+      }]
+    },
+    {
+      "case": "Suggestions: on your lists and starting with it comes first",
+      "do": [{ "move": "CC", "to": "next" }],
+      "see": [
+        { "suggest": "sprinkler", "is": ["CC", "C9", "CB"] }, { "suggest": "SPRINKLER combo", "is": ["CB"] }, { "suggest": "甜甜圈", "is": ["CC", "C9", "CB"] },
+        { "suggest": "sprinkler", "except": "C9", "is": ["CC", "CB"] }, { "suggest": "  ", "is": [] }, { "suggest": "zzz", "is": [] }
+      ]
+    },
+    {
+      "case": "Suggestions: the one you moved last comes first",
+      "do": [{ "move": "D1", "to": "next" }, { "move": "D3", "to": "next" }, { "move": "D2", "to": "next" }],
+      "see": [{ "suggest": "fan", "is": ["D3", "D2", "D1", "A6", "D5"] }]
+    },
+    {
+      "case": "People: starting with it first, then most used, and each name once",
+      "do": [
+        { "film": "a", "on": "2026-10-10 18:00" }, { "film": "b", "on": "2026-10-10 18:01" }, { "film": "c", "on": "2026-10-10 18:02" }, { "film": "d", "on": "2026-10-10 18:03" }, { "film": "e", "on": "2026-10-10 18:04" }, { "film": "f", "on": "2026-10-10 18:05" },
+        { "save": ["a"], "kind": "how", "name": "Vortex", "by": "Aimei" }, { "save": ["b"], "kind": "how", "name": "Vortex", "by": "mei" }, { "save": ["c"], "kind": "how", "name": "Vortex", "by": "Mei" },
+        { "save": ["d"], "kind": "how", "name": "Vortex", "by": "Aimei" }, { "save": ["e"], "kind": "how", "name": "Vortex", "by": "Aimei" }, { "save": ["f"], "kind": "how", "name": "Vortex", "by": "Meister" }, { "hide": ["f"] }
+      ],
+      "see": [{ "people": "me", "is": ["Mei", "Aimei"] }, { "people": "", "is": ["Aimei", "Mei"] }, { "people": "MEI", "is": ["Aimei"] }, { "people": "zzz", "is": [] }]
+    },
+    {
+      "case": "Videos are found by trick, person, note, kind and date",
+      "do": [
+        { "film": "oct2", "on": "2025-10-02 18:00" }, { "film": "oct20", "on": "2025-10-20 18:00" }, { "film": "dec20", "on": "2026-12-20 18:00" }, { "film": "unsure", "on": "2026-12-21 18:00", "sure": false },
+        { "save": ["oct2"], "kind": "how", "name": "Vortex", "by": "Mei", "note": "Left hand, low" }, { "save": ["oct20"], "kind": "me", "name": "Whip", "type": "2D" }
+      ],
+      "see": [
+        { "find": "", "is": ["dec20", "oct20", "oct2"] }, { "find": "vort", "is": ["oct2"] }, { "find": "直接", "is": ["oct2"] }, { "find": "MEI", "is": ["oct2"] }, { "find": "low left", "is": ["oct2"] }, { "find": "hand, low", "is": ["oct2"] },
+        { "find": "Oct 2", "is": ["oct2"] }, { "find": "october", "is": ["oct20", "oct2"] }, { "find": "Oct 20, 2025", "is": ["oct20"] }, { "find": "2025", "is": ["oct20", "oct2"] }, { "find": "2025-10", "is": ["oct20", "oct2"] }, { "find": "2025-10-20", "is": ["oct20"] }, { "find": "sunday", "is": ["dec20"] },
+        { "find": "no name", "is": ["dec20"] }, { "find": "taught to me", "is": ["oct2"] }, { "find": "zzz", "is": [] },
+        { "find": "", "in": "name", "is": ["dec20"] }, { "find": "", "in": "how", "is": ["oct2"] }, { "find": "", "in": "me", "is": ["oct20"] }, { "find": "", "in": "maybe", "is": ["unsure"] }, { "find": "vort", "in": "me", "is": [] }
+      ]
+    },
+    {
+      "case": "Merging keeps everything from both",
+      "do": [
+        { "film": "a", "on": "2026-10-10 18:00" }, { "add": "Whip https://youtu.be/abcdefghijk", "to": "learned" }, { "edit": "Whip", "zh": "鞭子", "note": "Fast" }, { "save": ["a"], "kind": "how", "name": "Whip", "by": "Mei" },
+        { "add": "Whipping", "to": "next" }, { "edit": "Whipping", "note": "Low" }, { "merge": "Whip", "into": "Whipping" }
+      ],
+      "see": [
+        { "named": "Whip", "is": null }, { "video": "a", "is": { "trick": "Whipping", "by": "Mei" } }, { "list": "next", "is": [] }, { "list": "learned", "is": ["Whipping"] },
+        { "trick": "Whipping", "is": { "zh": "鞭子", "note": "Low\nFast", "link": "https://youtu.be/abcdefghijk", "status": "learned", "learned": true } }
+      ]
+    },
+    {
+      "case": "Merging into a trick with only a Chinese name keeps the English one",
+      "do": [{ "add": "Temporary", "to": "" }, { "edit": "Temporary", "en": "", "zh": "鞭子" }, { "add": "Whip", "to": "" }, { "merge": "Whip", "into": "鞭子" }],
+      "see": [{ "trick": "Whip", "is": { "en": "Whip", "zh": "鞭子" } }]
+    },
+    {
+      "case": "Merging into the one further along keeps its place",
+      "do": [{ "move": "A2", "to": "practicing" }, { "move": "A3", "to": "practicing" }, { "add": "Whip", "to": "next" }, { "merge": "Whip", "into": "A2" }],
+      "see": [{ "list": "practicing", "is": ["A3", "A2"] }, { "list": "next", "is": [] }]
+    },
+    {
+      "case": "A trick with videos can't be deleted, one without can",
+      "do": [
+        { "film": "a", "on": "2026-10-10 18:00" }, { "film": "b", "on": "2026-10-10 18:05" }, { "save": ["a"], "kind": "how", "name": "Whip", "type": "2D" }, { "save": ["b"], "kind": "how", "name": "Lasso", "type": "2D" },
+        { "delete": "Whip", "refused": true }, { "hide": ["b"] }, { "delete": "Lasso" }, { "show": ["b"] }
+      ],
+      "see": [{ "named": "Whip", "is": "Whip" }, { "named": "Lasso", "is": null }, { "video": "b", "is": { "trick": null, "kind": null } }]
+    },
+    {
+      "case": "The finder: sure, not sure, or not a diabolo",
+      "do": [{ "film": "a", "on": "2026-10-01 10:00" }, { "film": "b", "on": "2026-10-02 10:00", "sure": false }, { "film": "c", "on": "2026-10-03 10:00" }, { "hide": ["c"] }],
+      "see": [{
+        "judge": [["2026-10-10 12:00", 0.5], ["2026-10-10 12:29", 0.01], ["2026-10-10 12:30", 0.01], ["2026-10-09 12:00", 0.1], ["2026-10-08 12:00", 0.09], ["2026-10-01 10:10", 0.01], ["2026-10-02 10:10", 0.01], ["2026-10-03 10:10", 0.01]],
+        "is": ["sure", "maybe", null, "maybe", null, "maybe", null, null]
+      }]
+    },
+    {
+      "case": "The finder looks at a whole session together",
+      "see": [
+        { "together": ["2026-10-10 12:00", "2026-10-10 11:45", "2026-10-10 11:30", "2026-10-10 10:00"], "least": 1, "most": 9, "is": 3 },
+        { "together": ["2026-10-10 12:00", "2026-10-10 11:45", "2026-10-10 11:30", "2026-10-10 10:00"], "least": 1, "most": 2, "is": 2 },
+        { "together": ["2026-10-10 12:00", "2026-10-09 11:45", "2026-10-08 11:30"], "least": 2, "most": 9, "is": 2 },
+        { "together": ["2026-10-10 12:00"], "least": 30, "most": 90, "is": 1 }, { "together": [], "least": 30, "most": 90, "is": 0 }
+      ]
+    },
+    {
+      "case": "Which new videos are looked at",
+      "see": [
+        { "wanted": 1.4, "longest": 120, "is": false }, { "wanted": 1.5, "longest": 120, "is": true }, { "wanted": 120, "longest": 120, "is": true }, { "wanted": 121, "longest": 120, "is": false },
+        { "wanted": 300, "longest": 120, "filmed": "2026-12-17", "before": "2026-12-18", "earlier": 360, "is": true }, { "wanted": 300, "longest": 120, "filmed": "2026-12-18", "before": "2026-12-18", "earlier": 360, "is": false },
+        { "wanted": 500, "longest": 600, "filmed": "2026-12-17", "before": "2026-12-18", "earlier": 360, "is": true }
+      ]
+    }
+  ]
+}

@@ -94,7 +94,7 @@ kbd { font: inherit; font-size: 12px; opacity: .8; margin-left: 6px; }
 .float { position: fixed; z-index: 8; left: calc(50% + 98px); translate: -50%; bottom: 22px; margin: 0; background: var(--open); box-shadow: 0 0 0 1px var(--line), 0 8px 24px #0003; max-width: min(520px, 90vw); }
 body:has(.bulk) .float { bottom: 150px; }
 .crumb { display: flex; gap: 16px; margin-bottom: 14px; } .crumb .m { margin-left: auto; }
-.under { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 13px; color: var(--mute); }
+.under { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 13px; color: var(--mute); } .under span { flex-basis: 100%; }
 h1 .btn { margin-left: auto; font-size: 14px; letter-spacing: 0; color: var(--blue); }
 .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 3px; margin-top: 8px; } .wall button { position: relative; } .wall .v { aspect-ratio: 1; border-radius: 3px; } .wall button:hover .v { opacity: .85; }
 .wall i, .wall u { position: absolute; font-style: normal; text-decoration: none; color: #fff; font-size: 12px; line-height: 1.5; } .wall i { left: 5px; bottom: 5px; background: #0009; border-radius: 4px; padding: 0 5px; } .wall u { right: 5px; top: 5px; width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 50%; background: var(--blue); }

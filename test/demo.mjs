@@ -5,10 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { createServer } from '../server/index.js';
 import { connectPhotos } from '../server/photos.js';
-import { fakePhotos, video } from './fake-photos.js';
+import { day, fakePhotos, video } from './fake-photos.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diabord-demo-'));
-const day = (n) => new Date(Date.now() - n * 864e5).toLocaleDateString('sv');
 // Days ago, seconds, trick, type, who taught it ('me' is practice, '' has no name yet), and what the picture shows.
 const list = [
   [2, 14, 'C6', '2D', 'Mei', 'shuffle', 'park'], [2, 9, 'Elevator', '1D', 'Mei', 'elevator', 'park'], [5, 21, 'C9', '2D', 'Jun', 'sun', 'gym'], [9, 12, '3D shuffle', '3D', 'Noa', 'three', 'hall'], [16, 8, 'Vertax suicide', 'Vertax', 'Jun', 'vertax', 'evening'], [24, 17, 'High toss', '1D', 'Mei', 'toss', 'court'],

@@ -440,9 +440,22 @@ test('a slow video is waited for, one skipped before its turn is never fetched, 
   assert.equal((await ready('wanted')).ready, true);
   going.b(); going.c();
   photos.access = 'denied';
-  assert.equal((await ready('a')).code, 409);
+  assert.deepEqual(await ready('a'), { code: 409, error: 'no Photos access', photos: 'denied' });
   photos.access = 'authorized'; photos.broken = ['x'];
   assert.deepEqual(await ready('x'), { code: 502, ready: false, error: 'not in iCloud' });
+  photos.swaps = true; // Photos notices only now that its library was swapped.
+  assert.deepEqual(await ready('x'), { code: 409, error: 'no Photos access', photos: 'unavailable' });
+});
+
+test('a video is shown where it is kept, and if that fails you hear why', async () => {
+  const locate = (photo) => act('video/locate', { photo }), before = app.store.state();
+  assert.deepEqual([await locate('p1/L0/001 &?'), photos.located], [{ code: 200 }, ['p1/L0/001 &?']]);
+  photos.notShown = 'macOS doesn’t let Diabord open Photos.';
+  assert.deepEqual(await locate('p1'), { code: 502, error: photos.notShown });
+  photos.access = 'denied';
+  assert.deepEqual(await locate('p1'), { code: 409, error: 'no Photos access', photos: 'denied' });
+  assert.equal(photos.located.length, 2, 'Photos is not asked without access');
+  assert.deepEqual(app.store.state(), before, 'nothing about the video changes');
 });
 
 test('naming a video of yourself does not add to Tricks until someone teaches it, or you add or work on it', async () => {

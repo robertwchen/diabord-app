@@ -44,9 +44,9 @@ export async function sendFile(q, s, file, type, extra) {
 }
 
 /** dir: where the list of folders and what was read is kept. usual: folders to begin with. picture(path, side) and rate(files): see eyes.js.
-    choose: has you pick a folder. show: opens a video in the PC's own player.
+    choose: has you pick a folder. show: opens a video in the PC's own player. locate: shows its file in File Explorer.
     away(stat): whether a file is only in the cloud, so that opening it would download it. */
-export async function openVideos({ dir, usual, picture, rate, choose = () => null, show = () => {}, away = process.platform === 'win32' ? (s) => s.size > 4096 && s.blocks === 0 : () => false }) { // Windows keeps very small files in its own list, so those take no room either.
+export async function openVideos({ dir, usual, picture, rate, choose = () => null, show = () => {}, locate = () => {}, away = process.platform === 'win32' ? (s) => s.size > 4096 && s.blocks === 0 : () => false }) { // Windows keeps very small files in its own list, so those take no room either.
   fs.mkdirSync(path.join(dir, 'pictures'), { recursive: true });
   const LIST = path.join(dir, 'folders.json'), READ = path.join(dir, 'read.json'), token = randomBytes(32).toString('hex');
   const load = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -148,6 +148,7 @@ export async function openVideos({ dir, usual, picture, rate, choose = () => nul
         b = JSON.parse(b || '{}');
         if (p === '/rate') return json(s, { scores: await rate(b.files) });
         if (p === '/open') { const v = index.get(id); if (v) show(v.path); return json(s, {}); }
+        if (p === '/locate') { const v = index.get(id); if (!v || !fs.existsSync(v.path)) return fail(s, 404, 'That video isn’t in your folders any more'); locate(v.path); return json(s, {}); }
         if (p === '/ask') { folders ??= usual; } // The first time: the usual ones.
         else if (p === '/folders/add') { const f = await choose(); if (!f) return json(s, {}); if (!folders?.includes(f)) folders = [...(folders ?? usual), f]; }
         else if (p === '/folders/remove') folders = (folders ?? []).filter((f) => f !== b.folder);

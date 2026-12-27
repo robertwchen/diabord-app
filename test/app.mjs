@@ -22,6 +22,8 @@ try {
   run('/bin/cp', '-Rc', path.join(disk, 'Diabord.app'), fresh);
 } catch { run('/bin/cp', '-R', path.join(disk, 'Diabord.app'), fresh); } finally { run('/usr/bin/hdiutil', 'detach', disk); }
 run('/usr/bin/codesign', '--verify', '--deep', '--strict', fresh);
+// Without these words macOS refuses right away instead of asking.
+for (const k of ['NSPhotoLibraryUsageDescription', 'NSAppleEventsUsageDescription']) assert.ok(run('/usr/bin/plutil', '-extract', k, 'raw', path.join(fresh, 'Contents/Info.plist')).trim(), k);
 
 async function tryOn(arch, id) {
   const home = path.join(tmp, arch), app = path.join(home, 'Diabord test.app'), data = path.join(home, 'Library/Application Support/Diabord/data');

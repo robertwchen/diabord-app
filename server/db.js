@@ -4,13 +4,13 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { TYPES, linked, named } from '../public/rules.js';
 
 /** Windows, where videos come from folders. DIABORD_ON=windows tries that version on a Mac, and DIABORD_ON=mac the other way around. */
 export const PC = (process.env.DIABORD_ON ?? (process.platform === 'win32' ? 'windows' : 'mac')) === 'windows';
 /** Where Diabord keeps everything. Tests use a folder of their own. */
 export const DATA = process.env.DIABORD_DATA ?? (process.platform === 'win32' ? path.join(process.env.APPDATA, 'Diabord', 'data') : path.join(os.homedir(), 'Library/Application Support/Diabord/data'));
 const LIBRARY = JSON.parse(fs.readFileSync(new URL('./library.json', import.meta.url)));
-export const TYPES = ['1D', '2D', '3D', 'Vertax'];
 export const STATUSES = ['', 'next', 'practicing', 'learned']; // From not started to done.
 const LISTS = ['next', 'practicing']; // The two lists you put in your own order.
 const KINDS = ['how', 'me'];
@@ -205,14 +205,6 @@ export function openStore(dir) {
     return [...new Set(list)].map(video);
   };
 
-  /** An existing trick with exactly this name. Chinese names count only when one trick has that name. */
-  function named(name) {
-    const en = get("SELECT * FROM trick WHERE en <> '' AND lower(en) = lower(?)", name);
-    if (en || !name) return en;
-    const zh = all('SELECT * FROM trick WHERE zh = ?', name);
-    return zh.length === 1 ? zh[0] : undefined;
-  }
-
   /** A place in front of the trick `before`, or at the end if that is null. Left out: where new ones go, on top of Working on or at the end of Up next. */
   function placeFor(id, status, before = status === 'practicing' ? undefined : null) {
     const list = all('SELECT id, place FROM trick WHERE status = ? AND id <> ? ORDER BY place, rowid', status, id);
@@ -242,17 +234,19 @@ export function openStore(dir) {
     return id;
   }
 
-  /** The trick a form refers to: picked from the list, typed by name, or new. */
+  const tricks = () => all('SELECT * FROM trick ORDER BY moved_at DESC, rowid'); // In the order the page has them.
+
+  /** The trick a form refers to: picked from the list, typed by name or by its YouTube link alone, or new. */
   function resolve(b) {
     if (b.trick) return { id: trick(b.trick).id, made: false };
-    const en = text(b.en, 200), found = named(en);
+    const en = text(b.en, 200), found = en ? named(tricks(), en) : linked(tricks(), b.link);
     return found ? { id: found.id, made: false } : { id: create(en, b.type), made: true };
   }
 
   const count = (n) => (n === 1 ? 'Saved' : `Saved ${n} videos`);
   const actions = {
     'trick/add'(b) {
-      need(text(b.en, 200) || b.trick, 'type a trick name');
+      need(text(b.en, 200) || b.trick || linked(tricks(), b.link), 'type a trick name');
       const { id, made } = resolve(b), link = text(b.link, 2000);
       if (link && (made || !trick(id).link)) run('UPDATE trick SET link = ? WHERE id = ?', link, id);
       run('UPDATE trick SET added = 1 WHERE id = ?', id);
@@ -280,8 +274,8 @@ export function openStore(dir) {
       need(from.id !== into.id, 'pick a different trick');
       const further = STATUSES.indexOf(from.status) > STATUSES.indexOf(into.status) ? from : into;
       run('UPDATE video SET trick = ? WHERE trick = ?', into.id, from.id);
-      run('UPDATE trick SET zh = ?, status = ?, learned_on = ?, moved_at = ?, place = ?, note = ?, link = ?, added = max(added, ?) WHERE id = ?',
-        into.zh || from.zh, further.status, further.learned_on, further.moved_at, further.place,
+      run('UPDATE trick SET en = ?, zh = ?, status = ?, learned_on = ?, moved_at = ?, place = ?, note = ?, link = ?, added = max(added, ?) WHERE id = ?',
+        into.en || from.en, into.zh || from.zh, further.status, further.learned_on, further.moved_at, further.place,
         [into.note, from.note].filter(Boolean).join('\n'), into.link || from.link, from.added, into.id);
       run('DELETE FROM trick WHERE id = ?', from.id);
       return { id: into.id };
