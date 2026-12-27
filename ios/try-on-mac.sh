@@ -6,8 +6,9 @@ set -e
 cd "${0:A:h}"
 app="$PWD/build/Diabord phone.app"; sdk="$(xcrun --sdk macosx --show-sdk-path)"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+clang -dynamiclib -target "$(uname -m)-apple-ios18.0-macabi" -isysroot "$sdk" -Wl,-U,__AXSAccessibilityEnabled,-U,__AXSApplicationAccessibilityEnabled -install_name @executable_path/heard.dylib test/heard.c -o "$app/Contents/MacOS/heard.dylib"
 swiftc -swift-version 5 -parse-as-library -D DEBUG -D WALK -module-name Diabord -target "$(uname -m)-apple-ios18.0-macabi" -sdk "$sdk" -F "$sdk/System/iOSSupport/System/Library/Frameworks" \
-  -I "$sdk/System/iOSSupport/usr/lib/swift" -L "$sdk/System/iOSSupport/usr/lib/swift" Diabord/*.swift test/walk.swift ../finder/score.swift -o "$app/Contents/MacOS/Diabord"
+  -I "$sdk/System/iOSSupport/usr/lib/swift" -L "$sdk/System/iOSSupport/usr/lib/swift" Diabord/*.swift test/walk.swift ../finder/score.swift "$app/Contents/MacOS/heard.dylib" -o "$app/Contents/MacOS/Diabord"
 cp ../finder/model.json ../server/library.json icon/icon@3x.png "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/Info.plist"
 for kv in "CFBundleIdentifier local.diabord.phone.try" "CFBundleName Diabord phone" "CFBundleExecutable Diabord" "CFBundlePackageType APPL" "CFBundleShortVersionString 0.1.0" "CFBundleVersion 1" "LSMinimumSystemVersion 15.0"; do

@@ -389,9 +389,9 @@ test('the type picked while naming a video is kept, and undo puts it back', asyn
 
 test('settings start plain, are kept, and refuse anything unknown', async () => {
   const s = (r) => r.state.settings;
-  assert.deepEqual((await get('/api/state')).settings, { theme: 'auto', longest: 120, album: false, earlier: null, whole: true });
-  assert.deepEqual(s(await act('settings/save', { theme: 'dark', longest: 360 })), { theme: 'dark', longest: 360, album: false, earlier: null, whole: true });
-  for (const b of [{ theme: 'pink' }, { longest: 5 }, { longest: '120' }, { album: 1 }]) assert.equal((await act('settings/save', b)).code, 400);
+  assert.deepEqual((await get('/api/state')).settings, { theme: 'auto', longest: 120, album: false, cloud: false, earlier: null, whole: true });
+  assert.deepEqual(s(await act('settings/save', { theme: 'dark', longest: 360 })), { theme: 'dark', longest: 360, album: false, cloud: false, earlier: null, whole: true });
+  for (const b of [{ theme: 'pink' }, { longest: 5 }, { longest: '120' }, { album: 1 }, { cloud: 'on' }]) assert.equal((await act('settings/save', b)).code, 400);
   assert.match((await raw('/', { headers: cookie() })).body, /<html lang="en" data-theme="dark">/, 'the page opens in the right theme');
   assert.equal((await raw('/api/data/show', { method: 'POST', headers: cookie(), body: '{}' })).code, 403);
   const later = openStore(dir); assert.equal(later.settings().theme, 'dark'); later.close();
@@ -402,7 +402,7 @@ test('data from before there were settings keeps its album and its longer limit 
   const d = path.join(dir, 'before'); openStore(d).close();
   const o = new DatabaseSync(path.join(d, 'diabord.db')); o.exec("DELETE FROM meta WHERE key = 'settings'"); o.close();
   const s = openStore(d);
-  assert.deepEqual(s.settings(), { theme: 'auto', longest: 120, album: true, earlier: { before: '2026-12-18', longest: 360 }, whole: false });
+  assert.deepEqual(s.settings(), { theme: 'auto', longest: 120, album: true, cloud: false, earlier: { before: '2026-12-18', longest: 360 }, whole: false });
   const list = [['short', '2026-12-18', 120], ['long', '2026-12-18', 121], ['lesson', '2026-12-17', 360], ['longer', '2026-12-17', 361]].map(([id, day, seconds]) => ({ ...V(id, day), seconds }));
   assert.equal(await findNew({ store: s, photos: connectPhotos(photos.link), videos: list, rate: async (f) => f.map(() => 0.9) }), 2);
   assert.deepEqual(s.state().videos.map((v) => v.photo).sort(), ['lesson', 'short']);

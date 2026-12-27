@@ -49,7 +49,7 @@ The people and videos in these pictures are made up.
 
 ## Questions
 
-**Do my videos get uploaded or changed?** No. They stay in Photos or in their folders. Diabord only keeps the names, people and notes you type, on your own computer. More in [Privacy](docs/privacy.md).
+**Do my videos get uploaded or changed?** No. They stay in Photos or in their folders. Diabord only keeps the names, people and notes you type, on your own computer, and on a Mac also in your own iCloud Drive if you turn that on. More in [Privacy](docs/privacy.md).
 
 **It missed a video, or found a wrong one.** Click **Add a video** at the top of Videos and pick it yourself. Take a wrong one out with **Not a diabolo video**. The recognizer has only learned from one player so far, so it will miss some, on Windows a few more than on a Mac.
 

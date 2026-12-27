@@ -22,7 +22,9 @@ export async function fakePhotos({ days = {}, access = 'authorized', sample } = 
     if (q.headers['x-diabord-token'] !== token) return json({ error: 'not allowed' }, 403);
     if (u.pathname === '/ask' && q.method === 'POST' && state.access === 'undetermined') setTimeout(() => { state.access = state.answer ?? 'authorized'; }, state.thinks ?? 0);
     if (['/status', '/ask'].includes(u.pathname)) return json({ photos: state.access });
+    if (u.pathname === '/folders') return json({ folders: ['C:\\Users\\Ann\\Pictures', 'C:\\Users\\Ann\\Videos'], away: 0, unseen: 0 }); // Only the Windows version asks.
     if (!['authorized', 'limited'].includes(state.access)) return json({ error: 'no access' }, 409);
+    if (u.pathname === '/open' && q.method === 'POST') return json({});
     const ids = (u.searchParams.get('ids') ?? '').split(','), known = Object.entries(state.shared ?? {}); // shared: { this Mac's ID: the one for all devices }.
     if (u.pathname === '/all') return json({ videos: Object.values(state.days).flat().sort((a, b) => (a.created < b.created ? 1 : -1)) });
     if (u.pathname === '/shared') return json({ ids: Object.fromEntries(known.filter(([id]) => ids.includes(id))) });

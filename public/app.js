@@ -112,7 +112,8 @@ const options = () => db.settings ?? { theme: 'auto' };
 const clips = (t, kind) => db.videos.filter((v) => v.trick === t.id && (!kind || v.kind === kind));
 const name = (t) => { if (t.en || t.zh) return t.en || t.zh; const by = clips(t).find((c) => c.by)?.by; return by ? `${by}’s trick` : 'No name yet'; };
 const toName = () => db.videos.filter((v) => v.sure && !v.hidden && !v.trick);
-const date = (d, o) => new Date(d + 'T12:00').toLocaleDateString('en-US', o);
+const formats = {}; // Making one of these is slow, and with thousands of videos dates are written thousands of times.
+const date = (d, o) => (formats[JSON.stringify(o)] ??= new Intl.DateTimeFormat('en-US', o)).format(new Date(d + 'T12:00'));
 const short = (d) => date(d, { month: 'short', day: 'numeric', ...(d.slice(0, 4) !== db.today.slice(0, 4) && { year: 'numeric' }) });
 const month = (d) => date(d, { month: 'long', year: 'numeric' });
 const clock = (at) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -301,7 +302,11 @@ const VIEW = {
     const sheet = (side) => `<span class="sheet" style="color-scheme:${side}"><i></i><span><b></b><u></u><u></u><u></u></span></span>`;
     const look = (theme, label) => `<button data-a="theme" data-v="${theme}" aria-pressed="${o.theme === theme}"><span class="window">${theme === 'auto' ? sheet('light') + sheet('dark') : sheet(theme)}</span>${label}</button>`;
     const on = { authorized: 'On', limited: 'Only some videos', undetermined: 'Not asked yet', null: 'Looking…' }[access] ?? 'Off';
-    const [day, time] = db.copied?.split(' ') ?? [];
+    const made = (at) => { const [day, time] = at.split(' '); return `Last copy made ${day === db.today ? 'today' : short(day)} at ${clock(`${day}T${time}`)}.`; };
+    const { last, trouble } = db.cloud ?? {}, cloud = o.cloud ? ({
+      off: 'iCloud Drive is off on this Mac. Turn it on in System Settings, under your name, iCloud.',
+      denied: 'Your Mac doesn’t let Diabord into iCloud Drive. Allow it in System Settings, under Privacy & Security, Files & Folders.',
+      failed: 'The last try didn’t work. Diabord tries again every few minutes.' }[trouble] ?? (last ? made(last) : 'Copying…')) : '';
     return `<h1>${ICON.settings}Settings</h1>
       <h2>Look</h2><div class="themes" role="group" aria-label="Theme">${look('auto', `Match my ${PC ? 'PC' : 'Mac'}`)}${look('light', 'Light')}${look('dark', 'Dark')}</div>
       <h2>Videos</h2>
@@ -309,7 +314,8 @@ const VIEW = {
       ${PC ? line('Folders', unreachable().join(' ') || 'Diabord looks for videos in these, and in the folders inside them.', '<button class="btn" data-a="addFolder" data-v="">Add a folder</button>') + (places?.folders ?? []).map((f) => `<div class="set folder"><p class="s" title="${E(f)}"><bdi>${E(f)}</bdi></p><button class="x" data-a="removeFolder" data-v="${E(f)}" title="Stop looking here" aria-label="${E(f)}: stop looking here">✕</button></div>`).join('') : `${line('Practice album in Photos', 'Puts teaching videos for the tricks you’re working on in the album “Diabolo: practicing”, so you can watch them on your iPhone. Turning it off leaves the album as it is.', `<button class="switch" role="switch" aria-checked="${!!o.album}" data-a="album" data-v="" aria-label="Practice album in Photos"></button>`)}
       ${line('Photos access', 'Change it in System Settings, under Privacy & Security, Photos.', `<span class="m">${on}</span>`)}`}
       <h2>Your data</h2>
-      ${line(`Saved on ${HERE} only`, day ? `Last copy made ${day === db.today ? 'today' : short(day)} at ${clock(`${day}T${time}`)}.` : 'No copy yet.', '<button class="btn" data-a="showData" data-v="">Show in ' + (PC ? 'File Explorer' : 'Finder') + '</button>')}`;
+      ${line(`Saved on ${HERE}${o.cloud && last && !trouble ? '' : ' only'}`, db.copied ? made(db.copied) : 'No copy yet.', '<button class="btn" data-a="showData" data-v="">Show in ' + (PC ? 'File Explorer' : 'Finder') + '</button>')}
+      ${db.cloud ? line('Copy in iCloud Drive', `Also keeps your names and notes in iCloud Drive, in the folder “Diabord”, in case this Mac breaks. ${cloud}`, `<button class="switch" role="switch" aria-checked="${!!o.cloud}" data-a="cloud" data-v="" aria-label="Copy in iCloud Drive"></button>`) : ''}`;
   },
 
   trick() {
@@ -729,6 +735,10 @@ const DO = {
   theme: (theme) => act('settings/save', { theme }),
   longest: async (v) => { if (await act('settings/save', { longest: Number(v) })) look(true); },
   album: () => act('settings/save', { album: !options().album }),
+  async cloud() {
+    if (!await act('settings/save', { cloud: !options().cloud }) || !options().cloud) return;
+    ask('/api/cloud', {}).then(async (r) => { update(r.state); await released(); if (S.view === 'settings') draw(); }).catch(() => {}); // Your Mac may ask first, so nothing waits for this.
+  },
   showData: () => ask('/api/data/show', {}).catch((e) => problem(e.message)),
   retry() { access = null; return look(true); },
   addFolder: () => ask('/api/folders/add', {}).then((r) => { places = r.places; access = 'authorized'; look(true); }).catch((e) => problem(e.message)),

@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { DATA, PC, openStore, bringData, BadRequest, today } from './db.js';
 import { connectPhotos } from './photos.js';
+import { DRIVE, connectCloud } from './cloud.js';
 import { findNew, score } from './finder.js';
 
 const PUBLIC = path.resolve(import.meta.dirname, '../public');
@@ -41,9 +42,12 @@ async function youtubeTitle(link) {
 }
 
 export function createServer({ dir, port, photos, key = randomBytes(32).toString('hex'), album = !PC, albumDelay = 15000, rate, hold = 20e3, pace = 1000, backupEvery = 5 * 60e3,
+  drive = null /* The folder of iCloud Drive, where there is one. Not used on Windows. */, patience = 2000,
   oldest = '2000-01-01' /* Where scrolling back through Photos stops. */ }) {
   const store = openStore(dir);
-  const backup = () => { try { store.backup(); } catch (e) { console.error('Backup:', e.message); } };
+  const cloud = PC || !drive ? null : connectCloud(dir, drive, () => store.settings().cloud);
+  const backup = () => { try { store.backup(); } catch (e) { console.error('Backup:', e.message); } return cloud?.copy(); };
+  const state = () => ({ ...store.state(), cloud: cloud?.state() ?? null });
   backup();
   const backups = setInterval(backup, backupEvery).unref();
   const stop = new AbortController(), wait = (ms) => new Promise((r) => setTimeout(r, ms).unref());
@@ -149,14 +153,15 @@ export function createServer({ dir, port, photos, key = randomBytes(32).toString
         b = JSON.parse(b || '{}');
         if (b === null || typeof b !== 'object' || Array.isArray(b)) return json({ error: 'that is not a form' }, 400);
         if (p === '/api/allow') { await photos.ask(); return json({}); }
-        if (p === '/api/look') { const r = await look(b.more === true); const d = fs.statfsSync(dir); return json({ ...r, free: (d.bavail * d.bsize) / 1e9, state: store.state() }); }
+        if (p === '/api/look') { const r = await look(b.more === true); const d = fs.statfsSync(dir); return json({ ...r, free: (d.bavail * d.bsize) / 1e9, state: state() }); }
         if (p === '/api/video/add') {
           if (!DAY.test(b.day ?? '')) return json({ error: 'pick a day' }, 400);
           const v = (await photos.day(b.day)).find((x) => x.id === b.photo);
           if (!v) return json({ error: `that video isn’t in ${PC ? 'your folders' : 'Photos'}` }, 400);
           store.addVideo(v, true); store.act('video/show', { photos: [v.id] });
-          return json({ state: store.state() });
+          return json({ state: state() });
         }
+        if (p === '/api/cloud') { await backup(); return json({ state: state() }); } // Answers once the copy is made.
         if (p === '/api/data/show') { if (PC) execFile('explorer.exe', [`/select,"${store.file}"`], { windowsVerbatimArguments: true }, () => {}); else execFile('/usr/bin/open', ['-R', store.file]); return json({}); }
         if (PC && p === '/api/folders/add') { await photos.addFolder(); return json({ places: await photos.folders() }); }
         if (PC && p === '/api/folders/remove') { await photos.removeFolder(String(b.folder)); return json({ places: await photos.folders() }); }
@@ -168,7 +173,7 @@ export function createServer({ dir, port, photos, key = randomBytes(32).toString
         }
         const r = store.act(p.slice(5), b);
         albumSoon();
-        return json({ ...r, state: store.state() });
+        return json({ ...r, state: state() });
       }
       if (q.method !== 'GET') return json({ error: 'not allowed' }, 405);
       if (Object.hasOwn(FILES, p)) {
@@ -177,7 +182,7 @@ export function createServer({ dir, port, photos, key = randomBytes(32).toString
         if (p === '/') body = String(body).replace('data-theme="auto"', `data-theme="${store.settings().theme}"${PC ? ' data-on="windows"' : ''}`); // Right from the first moment, without a flash.
         return send(200, MIME[f.split('.')[1]], body);
       }
-      if (p === '/api/state') return json({ ...store.state(), photos: await photos.status(), ...(PC && { places: await photos.folders().catch(() => null) }) });
+      if (p === '/api/state') return json({ ...state(), photos: await photos.status(), ...(PC && { places: await photos.folders().catch(() => null) }) });
       // Every video in Photos, newest first, a piece at a time: from day `from` back to the day before `next`.
       if (p === '/api/library') {
         let from = u.searchParams.get('from') || today();
@@ -222,6 +227,7 @@ export function createServer({ dir, port, photos, key = randomBytes(32).toString
       server.on('error', (e) => (e.code === 'EADDRINUSE' ? server.listen(0, '127.0.0.1') : no(e)));
       server.listen(port, '127.0.0.1').once('listening', () => { albumSoon(); ok(server.address().port); });
     }),
+    /** Answers whether everything has really stopped. A copy to iCloud Drive that macOS is holding up is left behind. */
     async close() {
       clearTimeout(timer);
       stop.abort(); // A long search ends here and goes on the next time.
@@ -231,8 +237,9 @@ export function createServer({ dir, port, photos, key = randomBytes(32).toString
       await looking?.over.catch(() => {});
       await sharing;
       clearInterval(backups);
-      backup();
+      const stopped = await Promise.race([Promise.resolve(backup()).then(() => true), new Promise((r) => setTimeout(r, patience, false).unref())]);
       store.close();
+      return stopped;
     },
   };
 }
@@ -245,9 +252,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const { key, photos, finder } = JSON.parse((await once(lines, 'line'))[0]);
     if (!env.DIABORD_DATA && !PC) bringData(path.resolve(import.meta.dirname, '../data'), DATA);
     const link = connectPhotos(photos);
-    const app = createServer({ dir: DATA, port: Number(env.DIABORD_PORT ?? 47830), key, album: !PC && env.DIABORD_ALBUM !== 'off', photos: link, rate: finder ? (files) => score(finder, files) : link.rate });
+    const app = createServer({ dir: DATA, port: Number(env.DIABORD_PORT ?? 47830), key, album: !PC && env.DIABORD_ALBUM !== 'off', drive: DRIVE, photos: link, rate: finder ? (files) => score(finder, files) : link.rate });
     let closing = false;
-    const quit = async () => { if (closing) return; closing = true; await app.close(); process.exit(0); };
+    const quit = async () => { if (closing) return; closing = true; if (await app.close()) process.exit(0); process.kill(process.pid, 'SIGKILL'); }; // Node would wait forever for a held up copy. Everything is saved by now.
     process.on('SIGTERM', quit).on('SIGINT', quit);
     lines.on('close', quit);
     answer({ port: await app.listen() });

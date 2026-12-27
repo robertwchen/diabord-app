@@ -16,8 +16,8 @@ const LISTS = ['next', 'practicing']; // The two lists you put in your own order
 const KINDS = ['how', 'me'];
 export const THEMES = ['auto', 'light', 'dark'];
 export const LENGTHS = [120, 360, 600]; // Seconds. The longest new video to look at.
-/** What a new user starts with. earlier: another limit for videos filmed before a day, as { before, longest }. whole: look through all of Photos, not only the last 90 days. */
-const SETTINGS = { theme: 'auto', longest: 120, album: false, earlier: null, whole: true };
+/** What a new user starts with. cloud: also keep a copy in iCloud Drive. earlier: another limit for videos filmed before a day, as { before, longest }. whole: look through all of Photos, not only the last 90 days. */
+const SETTINGS = { theme: 'auto', longest: 120, album: false, cloud: false, earlier: null, whole: true };
 const VERSION = 1; // Of the data. Goes up when an older Diabord could no longer read it.
 
 export class BadRequest extends Error {}
@@ -55,12 +55,25 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS checked (photo TEXT PRIMARY KEY);
   CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`;
 
-/** Copies of the data, oldest first: one named after its day and time for every change that was backed up. */
+/** A copy of the data is named after its day and time. Older ones have no time, and come first on their day. */
 const COPY = /^diabord-(\d{4}-\d\d-\d\d)(?:-(\d{6}))?\.db$/;
-function copies(dir) {
+const inOrder = (names) => names.filter((f) => COPY.test(f)).map((f) => f.slice(0, -3)).sort().map((f) => f + '.db');
+/** Every copy next to the data, oldest first. */
+export function copies(dir) {
   const d = path.join(dir, 'backups');
-  if (!fs.existsSync(d)) return [];
-  return fs.readdirSync(d).filter((f) => COPY.test(f)).map((f) => f.slice(0, -3)).sort().map((f) => path.join(d, f + '.db'));
+  return fs.existsSync(d) ? inOrder(fs.readdirSync(d)).map((f) => path.join(d, f)) : [];
+}
+
+/** When a copy was made, as "2026-12-26 18:05", or null. */
+export function when(file) {
+  const [, day, time] = COPY.exec(path.basename(file)) ?? [];
+  return day ? `${day} ${time ? `${time.slice(0, 2)}:${time.slice(2, 4)}` : '12:00'}` : null;
+}
+/** Which copies in a folder can go: all but the newest ones, and the last one of each day for some days. Never names any other file. */
+export function spare(names, newest, days) {
+  const list = inOrder(names), last = new Map(list.map((f) => [COPY.exec(f)[1], f]));
+  const keep = new Set([...list.slice(-newest), ...[...last.values()].slice(-days)]);
+  return list.filter((f) => !keep.has(f));
 }
 
 /** Whether a data file can be read in full. Throws when that can't be told, for example because the disk is full. */
@@ -312,7 +325,7 @@ export function openStore(dir) {
       const next = settings();
       if ('theme' in b) next.theme = oneOf(b.theme, THEMES, 'theme');
       if ('longest' in b) next.longest = oneOf(b.longest, LENGTHS, 'length');
-      if ('album' in b) next.album = oneOf(b.album, [true, false], 'choice');
+      for (const k of ['album', 'cloud']) if (k in b) next[k] = oneOf(b[k], [true, false], 'choice');
       run("UPDATE meta SET value = ? WHERE key = 'settings'", JSON.stringify(next));
     },
     undo() {
@@ -326,12 +339,6 @@ export function openStore(dir) {
       undo = null;
     },
   };
-
-  /** When the data was last copied, as "2026-12-25 18:28", or null. */
-  function lastCopy() {
-    const [, day, time] = COPY.exec(path.basename(copies(dir).at(-1) ?? '')) ?? [];
-    return day ? `${day} ${time ? `${time.slice(0, 2)}:${time.slice(2, 4)}` : '12:00'}` : null;
-  }
 
   /** Adds a video from Photos. Does nothing if it is already here. */
   function addVideo(v, sure) {
@@ -351,7 +358,7 @@ export function openStore(dir) {
       restored,
       canUndo: !!undo,
       settings: settings(),
-      copied: lastCopy(),
+      copied: when(copies(dir).at(-1) ?? ''),
     }),
     settings,
     act(name, body) {
@@ -397,9 +404,7 @@ export function openStore(dir) {
       if (last && fs.readFileSync(last).equals(fs.readFileSync(next))) fs.rmSync(next);
       else fs.renameSync(next, path.join(to, `diabord-${today()}-${new Date().toTimeString().slice(0, 8).replaceAll(':', '')}.db`));
       copied = changes;
-      const list = copies(dir), day = (f) => COPY.exec(path.basename(f))[1], days = new Map(list.map((f) => [day(f), f]));
-      const keep = new Set([...list.slice(-48), ...[...days.values()].slice(-60)]);
-      for (const f of list) if (!keep.has(f)) fs.rmSync(f);
+      for (const f of spare(fs.readdirSync(to), 48, 60)) fs.rmSync(path.join(to, f));
     },
     close: () => db.close(),
   };

@@ -1,4 +1,5 @@
-// Clicks through every screen of Diabord in WebKit, with made-up videos and a throwaway data folder: npm run test:ui
+// Clicks through every screen of Diabord with made-up videos and a throwaway data folder: npm run test:ui [folder for screenshots]
+// On a Mac in WebKit. On Windows in Edge, the engine inside the Windows app. DIABORD_ON=windows tries the Windows version on a Mac, in Chrome.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -6,28 +7,36 @@ import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { createServer } from '../../server/index.js';
+import { PC } from '../../server/db.js';
 import { connectPhotos } from '../../server/photos.js';
 import { fakePhotos, video } from '../fake-photos.js';
+import { openChromium } from './chromium.mjs';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diabord-ui-')), shots = process.argv[2], bin = path.join(dir, 'web'), sample = path.join(dir, 'sample.mp4');
-execFileSync('swiftc', ['-o', bin, path.join(import.meta.dirname, 'web.swift')], { stdio: ['ignore', 'ignore', 'inherit'] });
-execFileSync(bin, ['sample', sample]);
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diabord-ui-')), shots = process.argv[2], bin = path.join(dir, 'web'), sample = PC ? path.join(import.meta.dirname, '../windows/player.mp4') : path.join(dir, 'sample.mp4');
+if (shots) fs.mkdirSync(shots, { recursive: true });
+if (!PC) execFileSync('swiftc', ['-o', bin, path.join(import.meta.dirname, 'web.swift')], { stdio: ['ignore', 'ignore', 'inherit'] });
+if (!PC) execFileSync(bin, ['sample', sample]);
 
 const day = (n) => new Date(Date.now() - n * 864e5).toLocaleDateString('sv'), days = {};
 for (let n = 0; n < 150; n++) days[day(n)] = [0, 1, 2].map((k) => video(`v${n}-${k}`, day(n), `1${5 + k}:10`, n === 3 && k === 0 ? 400 : 5));
 const photos = await fakePhotos({ days, sample });
 let app;
 const start = async (port = 0) => {
-  app = createServer({ dir: path.join(dir, 'data'), port, key: app?.key, photos: connectPhotos(photos.link), album: false, albumDelay: 1e6, oldest: day(200),
+  app = createServer({ dir: path.join(dir, 'data'), port, key: app?.key, photos: connectPhotos(photos.link), album: false, albumDelay: 1e6, oldest: day(200), drive: path.join(dir, 'drive'),
     rate: async (f) => f.map(() => 0.01) });
   return app.listen();
 };
 const port = await start();
 for (let n = 0; n < 6; n++) { const { created, ...v } = days[day(n)][0]; app.store.addVideo({ ...v, day: day(n), at: created }, n !== 5); }
 
-const p = spawn(bin, [], { stdio: ['pipe', 'pipe', 'ignore'] }), waiting = [];
-createInterface({ input: p.stdout }).on('line', (l) => waiting.shift()(JSON.parse(l)));
-const send = (o) => new Promise((ok) => { waiting.push(ok); p.stdin.write(JSON.stringify(o) + '\n'); });
+/** WebKit in a small window, driven line by line. */
+function openWebKit() {
+  const p = spawn(bin, [], { stdio: ['pipe', 'pipe', 'ignore'] }), waiting = [];
+  createInterface({ input: p.stdout }).on('line', (l) => waiting.shift()(JSON.parse(l)));
+  return { send: (o) => new Promise((ok) => { waiting.push(ok); p.stdin.write(JSON.stringify(o) + '\n'); }), close: () => p.stdin.end() };
+}
+const { send, close: closeBrowser } = PC ? await openChromium(dir) : openWebKit();
+const OFF = PC ? 'unavailable' : 'denied'; // How it looks when Diabord can't get at any video.
 const TOOLS = `
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)], wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (f, what) => { for (let n = 0; n < 100; n++) { const v = f(); if (v) return v; await wait(50); } throw new Error('never happened: ' + (what ?? f)); };
@@ -105,28 +114,31 @@ const drag = async (from, to, { hold } = {}) => {
 };
 await step('tricks can be dragged between Working on and Up next, into any order', async () => {
   const lists = () => js(`return ['practicing', 'next'].map((l) => $$('[data-list=' + l + '] .row b').map((b) => b.textContent).join(', '))`);
+  /** Waits for it: on a busy computer a save takes a moment. */
+  const are = async (want, why) => { let got; for (let n = 0; n < 50; n++) { got = await lists(); if (String(got) === String(want)) break; await js('await wait(100)'); } assert.deepEqual(got, want, why); };
   await js(`for (const n of ['Now one', 'Now two']) { await type('#nt', n); $('#nt').form.requestSubmit(); await until(() => $$('.row b').some((b) => b.textContent === n)); await wait(50); }`);
-  assert.deepEqual(await lists(), ['Now two, Now one', 'Plan two, Plan one']);
+  await are(['Now two, Now one', 'Plan two, Plan one']);
   await drag('Now two', await spot('Plan two', 0.8), { hold: async () => { await shot('dragging'); assert.equal(await js(`return $$('.ghost').length`), 1); } });
+  await are(['Now one', 'Plan two, Now two, Plan one']);
   assert.deepEqual([await lists(), await js(`return [text('#toast span'), text('h1'), $$('.ghost, .lifted, .dragging').length]`)], [['Now one', 'Plan two, Now two, Plan one'], ['Up next: Now two.', 'Working on', 0]]);
   await js(`await click('[data-a=undo]')`);
-  assert.deepEqual(await lists(), ['Now two, Now one', 'Plan two, Plan one']);
+  await are(['Now two, Now one', 'Plan two, Plan one']);
   await drag('Plan one', await spot('Now two', 0.1));
-  assert.deepEqual(await lists(), ['Plan one, Now two, Now one', 'Plan two']);
+  await are(['Plan one, Now two, Now one', 'Plan two']);
   await drag('Plan one', await spot('Now one', 0.9));
-  assert.deepEqual(await lists(), ['Now two, Now one, Plan one', 'Plan two']);
+  await are(['Now two, Now one, Plan one', 'Plan two']);
   await drag('Plan two', await spot('Now two', 0.9));
-  assert.deepEqual(await lists(), ['Now two, Plan two, Now one, Plan one', '']);
+  await are(['Now two, Plan two, Now one, Plan one', '']);
   assert.match(await js(`return getComputedStyle($('.hint')).display`), /block/);
   const [hx, hy] = await js(`const r = $('.hint').getBoundingClientRect(); return [r.left + 60, r.top + 10]`);
   await drag('Plan two', [hx, hy]); await drag('Plan one', [hx, hy + 60]);
-  assert.deepEqual(await lists(), ['Now two, Now one', 'Plan two, Plan one']);
+  await are(['Now two, Now one', 'Plan two, Plan one']);
   const before = await js(`return (await saved()).tricks.filter((t) => t.place).map((t) => [t.en, t.status, t.place]).sort()`);
   await drag('Now one', await spot('Plan one', 0.9), { hold: () => js(`await key('Escape')`) });
   assert.deepEqual([await lists(), await js(`return $$('.ghost').length + text('h1')`)], [['Now two, Now one', 'Plan two, Plan one'], '0Working on'], 'Escape puts it back');
   assert.deepEqual(await js(`return (await saved()).tricks.filter((t) => t.place).map((t) => [t.en, t.status, t.place]).sort()`), before);
   await load();
-  assert.deepEqual(await lists(), ['Now two, Now one', 'Plan two, Plan one'], 'the order is saved');
+  await are(['Now two, Now one', 'Plan two, Plan one'], 'the order is saved');
 });
 await step('a plain click still opens a trick, and Up next beside one moves it without dragging', async () => {
   const [x, y] = await spot('Now one');
@@ -136,7 +148,7 @@ await step('a plain click still opens a trick, and Up next beside one moves it w
   assert.deepEqual(await js(`return $$('.list .row').map((r) => r.closest('.list').dataset.list + ' ' + r.querySelector('b').textContent)`), ['practicing Now one', 'next Plan two', 'next Plan one', 'next Now two']);
 });
 await step('a click counts even if the page is redrawn while the button is down', async () => {
-  photos.access = 'denied'; await load(); await js(`await wait(300)`);
+  photos.access = OFF; await load(); await js(`await wait(300)`);
   photos.access = 'authorized';
   const [x, y] = await spot('Now one');
   await mouse('down', x, y);
@@ -288,9 +300,25 @@ await step('Settings: a theme changes every color at once, is kept, and does not
   await shot('settings');
 });
 await step('Settings: the practice album and the longest video are saved', async () => {
-  assert.deepEqual(await js(`await click('[data-a=album]'); await click('[data-a=longest][data-v="360"]'); const s = (await saved()).settings; return [$('[data-a=album]').ariaChecked, s.album, s.longest, text('[data-a=longest][aria-pressed=true]')]`), ['true', true, 360, '6 min']);
+  if (PC) assert.deepEqual(await js(`await click('[data-a=longest][data-v="360"]'); return [!!$('[data-a=album]'), (await saved()).settings.longest, text('[data-a=longest][aria-pressed=true]')]`), [false, 360, '6 min']);
+  else assert.deepEqual(await js(`await click('[data-a=album]'); await click('[data-a=longest][data-v="360"]'); const s = (await saved()).settings; return [$('[data-a=album]').ariaChecked, s.album, s.longest, text('[data-a=longest][aria-pressed=true]')]`), ['true', true, 360, '6 min']);
   assert.match(await js(`return text('main')`), /Last copy made today at/);
-  await js(`await click('[data-a=album]'); await click('[data-a=theme][data-v=auto]')`);
+  await js(`${PC ? '' : `await click('[data-a=album]');`} await click('[data-a=theme][data-v=auto]')`);
+});
+await step('Settings: the copy in iCloud Drive is made at once, and says when iCloud Drive is off', async () => {
+  if (PC) return assert.deepEqual(await js(`return [$$('[data-a=cloud]').length, text('main').includes('iCloud Drive'), /Saved on this PC only/.test(text('main'))]`), [0, false, true]); // Only on a Mac.
+  const says = (what) => js(`await until(() => ${what}.test(text('main')), '${what}'); const s = $('[data-a=cloud]'); return [s.ariaChecked, s.closest('.set').previousElementSibling.querySelector('b').textContent]`);
+  assert.deepEqual(await says(String.raw`/in case this Mac breaks\.\s*$/`), ['false', 'Saved on this Mac only']);
+  await js(`await click('[data-a=cloud]')`);
+  assert.deepEqual(await says('/iCloud Drive is off on this Mac/'), ['true', 'Saved on this Mac only']);
+  await js(`await click('[data-a=cloud]')`);
+  fs.mkdirSync(path.join(dir, 'drive'));
+  await js(`await click('[data-a=cloud]')`);
+  assert.deepEqual(await says(String.raw`/in case this Mac breaks\. Last copy made today at/`), ['true', 'Saved on this Mac']);
+  await shot('settings-cloud');
+  assert.equal(fs.readdirSync(path.join(dir, 'drive/Diabord')).filter((f) => f.endsWith('.db')).length, 1);
+  await js(`await click('[data-a=cloud]')`);
+  assert.equal(await js(`return (await saved()).settings.cloud`), false);
 });
 await step('double clicking Save saves once', async () => {
   const before = await js(`return (await saved()).tricks.length`);
@@ -361,7 +389,15 @@ await step('a number in a search is a day: “Dec 2” does not find every 2D tr
   assert.ok((await found(`${mon} ${d.getDate()}`)).includes('v1-0'));
   await found('');
 });
-await step('a long video says how large it is and waits for a click, and one iCloud can’t give says so', async () => {
+if (PC) await step('a long video plays right away, and one this PC can’t play opens in its own player', async () => {
+  await js(`await screen('videos'); await click('[data-v="v3-0"]'); await until(() => $('video')?.currentTime > 0, 'the long one playing')`);
+  photos.broken = ['v4-0'];
+  await js(`await screen('videos'); await click('[data-v="v4-0"]'); await until(() => /can’t play this video here/.test(text('.player')), 'saying it failed')`);
+  photos.broken = []; photos.log.length = 0;
+  await js(`$('.player .start').click(); await wait(300)`);
+  assert.ok(photos.log.includes('POST /open'));
+});
+else await step('a long video says how large it is and waits for a click, and one iCloud can’t give says so', async () => {
   await js(`await screen('videos'); await click('[data-v="v3-0"]')`);
   assert.match(await js(`await until(() => $('.player .start')); await wait(500); return text('.player') + ' ' + !!$('video')?.currentTime`), /Play 6:40 video.*(MB|GB) to get from iCloud.*false/);
   await js(`$('.player .start').click(); await until(() => $('video')?.currentTime > 0, 'the long one playing')`);
@@ -370,7 +406,14 @@ await step('a long video says how large it is and waits for a click, and one iCl
   photos.broken = [];
   await js(`$('.player .start').click(); await until(() => $('video')?.currentTime > 0, 'playing after trying again')`);
 });
-await step('without Photos access it says so everywhere, and works again once it is back', async () => {
+if (PC) await step('if Diabord can’t get at the folders it says so, and works again once it can', async () => {
+  photos.access = OFF; await load();
+  assert.match(await js(`await screen('videos'); return await until(() => /can’t get at your videos/.test(text('main')) && text('main'), 'the message')`), /Close it and open it again/);
+  photos.access = 'authorized'; await load();
+  assert.equal(await js(`await screen('videos'); return /can’t get at your videos/.test(text('main'))`), false);
+  await js(`await click('[data-a=library]'); await until(() => $$('.wall button').length > 20, 'the videos coming back')`);
+});
+else await step('without Photos access it says so everywhere, and works again once it is back', async () => {
   photos.access = 'denied';
   await load(); // It asks again after a minute, or when it opens.
   await js(`await screen('videos'); await until(() => $('[data-a=retry]'), 'the message')`);
@@ -413,7 +456,7 @@ await step('Go to a day: a date can be typed', async () => {
   await js(`await screen('videos'); await click('[data-a=library]'); await until(() => $$('.wall button').length > 20)`);
   const [x, y] = await js(`const r = $('#jump').getBoundingClientRect(); return [r.left + 8, r.top + r.height / 2]`), d = day(70), [yy, mm, dd] = d.split('-');
   await mouse('down', x, y); await mouse('up', x, y);
-  for (const k of `${mm}\t${dd}\t${yy}`) { await send({ keys: k }); await js('await wait(60)'); }
+  for (const k of PC ? mm + dd + yy : `${mm}\t${dd}\t${yy}`) { await send({ keys: k }); await js('await wait(60)'); }
   assert.equal(await js(`return $('#jump').value`), d);
   assert.equal(await js(`await until(() => $('.wall [data-v="v70-0"]') && !$('.wall [data-v="v69-0"]'), 'that day'); return $('#jump').value`), d);
 });
@@ -431,7 +474,7 @@ async function fresh(days, o = {}) {
 const some = Object.fromEntries([3, 40, 400].map((n) => [day(n), [0, 1].map((k) => video(`f${n}-${k}`, day(n), `1${5 + k}:10`, 5))]));
 await step('the first screen says what Diabord does, and asks nothing before the click', async () => {
   const photos = await fresh(some);
-  assert.deepEqual(await js(`return [text('h1'), $$('.hello button').map((b) => b.textContent), getComputedStyle($('nav')).display]`), ['Keep every trick you’re taught', ['Look in Photos', 'Not now'], 'none']);
+  assert.deepEqual(await js(`return [text('h1'), $$('.hello button').map((b) => b.textContent), getComputedStyle($('nav')).display]`), ['Keep every trick you’re taught', PC ? ['Add a folder', 'Look for videos', 'Not now'] : ['Look in Photos', 'Not now'], 'none']);
   await js(`await wait(1300); for (let n = 0; n < 5; n++) { dispatchEvent(new Event('focus')); await wait(30); }`);
   photos.log.length = 0; await js('await wait(2100)');
   assert.ok(photos.log.length <= 4, 'coming back to the window does not make it ask more often: ' + photos.log.length);
@@ -447,7 +490,7 @@ await step('the first screen says what Diabord does, and asks nothing before the
   assert.deepEqual(await js(`const real = window.fetch; window.fetch = (u, o) => (u === '/api/allow' ? Promise.reject(new Error('Try again')) : real(u, o));
     await click('[data-a=allow]'); await until(() => !$('#alert').hidden, 'the problem'); window.fetch = real; const say = text('#alert'); $('#alert').hidden = true; return [say, !!$('[data-a=allow]')]`), ['Try again', true], 'after a problem the button is back');
   photos.thinks = 700;
-  await js(`$('[data-a=allow]').click(); await until(() => /is asking now/.test(text('.hello')), 'saying what to choose')`);
+  await js(`$('[data-a=allow]').click(); await until(() => ${PC ? '/Looking through your videos/' : '/is asking now/'}.test(text('.hello')), 'saying what happens')`);
   await shot('first-asking');
 });
 await step('after allowing, every diabolo video shows up, and one can be named right away', async () => {
@@ -464,7 +507,7 @@ await step('a long search shows how far it is, and what it found so far', async 
   const many = Object.fromEntries(Array.from({ length: 80 }, (_, n) => [day(n * 3), [video('m' + n, day(n * 3), '15:10', 5)]]));
   await fresh(many, { rate: async (f) => { if (part++) await held; return f.map((_, n) => (n % 3 ? 0.9 : 0.01)); } });
   await js(`await click('[data-a=allow]'); await until(() => $$('#results .grid button').length === 20, 'the first ones')`);
-  assert.equal(await js(`return text('#far')`), 'Looking through Photos, 30 of 80');
+  assert.equal(await js(`return text('#far')`), `Looking through ${PC ? 'your videos' : 'Photos'}, 30 of 80`);
   await shot('first-looking');
   await js(`await click('#results .grid button'); await type('#tn', 'Named while it looks')`);
   go();
@@ -490,10 +533,15 @@ await step('only unsure ones found: it says so, and shows them', async () => {
 });
 await step('no videos in Photos at all: it explains iCloud', async () => {
   await fresh({});
-  await js(`await click('[data-a=allow]'); await until(() => /There are no videos in Photos/.test(text('.empty')), 'saying so')`);
+  await js(`await click('[data-a=allow]'); await until(() => ${PC ? '/There are no videos in these folders.*iCloud for Windows/' : '/There are no videos in Photos/'}.test(text('.empty')), 'saying so')`);
   await shot('first-empty');
 });
-await step('Don’t Allow, only some videos, and Not now', async () => {
+if (PC) await step('Not now, and looking later', async () => {
+  await fresh(some);
+  assert.deepEqual(await js(`await click('[data-a=later]'); const a = [text('h1'), getComputedStyle($('nav')).display]; await screen('videos'); return [...a, $$('.hello button').map((b) => b.textContent)]`), ['Working on', 'flex', ['Add a folder', 'Look for videos']]);
+  await js(`await click('[data-a=allow]'); await until(() => $$('#results .grid button').length === 6, 'the videos')`);
+});
+else await step('Don’t Allow, only some videos, and Not now', async () => {
   let photos = await fresh(some);
   photos.answer = 'denied';
   await js(`await click('[data-a=allow]'); await until(() => $('[data-a=photosSettings]'), 'the way back in')`);
@@ -507,7 +555,7 @@ await step('Don’t Allow, only some videos, and Not now', async () => {
   await shot('first-later');
   await js(`await click('[data-a=allow]'); await until(() => $$('#results .grid button').length === 6, 'the videos')`);
 });
-await step('someone with videos already is asked again without the first screen', async () => {
+if (!PC) await step('someone with videos already is asked again without the first screen', async () => {
   const { app: a, photos } = others[1]; // Has everything it found. A changed app makes macOS forget what you chose.
   Object.assign(photos, { access: 'undetermined', thinks: 600 });
   photos.log.length = 0;
@@ -520,5 +568,5 @@ await step('someone with videos already is asked again without the first screen'
 
 console.log(`\n${passed} passed, ${failed} failed`);
 for (const o of others) { await o.app.close(); o.photos.close(); }
-p.stdin.end(); await app.close(); photos.close(); fs.rmSync(dir, { recursive: true });
+await closeBrowser(); await app.close(); photos.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 process.exit(failed ? 1 : 0);
