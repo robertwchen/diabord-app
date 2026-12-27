@@ -29,9 +29,10 @@ p { margin: 0; } .m { color: var(--mute); } .s { font-size: 14px; }
 .top img { display: block; } .logo { margin-left: -8px; }
 .top h1 { font-size: 38px; line-height: 1.12; letter-spacing: -.02em; margin: 18px 0 12px; }
 .get { display: inline-block; margin: 28px 0 12px; padding: 12px 24px; border: 0; border-radius: 9px; background: var(--blue); color: var(--on); font: inherit; font-weight: 600; cursor: pointer; } .get:hover { text-decoration: none; filter: brightness(1.08); }
-.shot { width: 100%; border: 1px solid var(--line); border-radius: 12px; }
+.shot { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
 
 section { border-top: 1px solid var(--line); padding: 40px 0 44px; scroll-margin-top: 8px; }
+.taught { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 56px; align-items: center; padding: 64px 0; }
 h2 { font-size: 21px; letter-spacing: -.01em; margin: 0 0 16px; }
 ol { margin: 0; padding: 0; list-style: none; counter-reset: n; max-width: 660px; }
 ol li { counter-increment: n; position: relative; padding: 0 0 14px 34px; } ol li:last-child { padding-bottom: 0; }
@@ -47,6 +48,7 @@ footer { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-bottom: 48px; fo
   main, footer { padding-left: 22px; padding-right: 22px; }
   .top { grid-template-columns: minmax(0, 1fr); gap: 40px; padding: 40px 0 44px; }
   .top h1 { font-size: 33px; }
+  .taught { grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 40px 0 44px; } .taught div { order: -1; } .taught h2 { margin-bottom: 8px; }
   dl { grid-template-columns: 1fr; gap: 18px; }
 }
 </style>
@@ -85,8 +87,16 @@ addEventListener('hashchange', show);
         <p class="m s" role="status" id="sent">Diabord runs on a Mac or a Windows PC. There’s no phone app to download yet.</p>
       </div>
     </div>
-    <picture><source media="(prefers-color-scheme: dark)" srcset="videos-dark.png"><img class="shot" src="working-on.png" width="1160" height="820" style="height: auto" alt="Diabord: a sidebar with Working on, Videos, Tricks and Learned, next to tricks with their videos"></picture>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="working-on-dark.png"><img class="shot" width="1600" height="1131" src="working-on.png" alt="Working on: a short list of tricks with their tutorials, and what’s up next"></picture>
   </div>
+
+  <section class="taught">
+    <picture><source media="(prefers-color-scheme: dark)" srcset="taught-to-me-dark.png"><img class="shot" width="1600" height="1131" loading="lazy" src="taught-to-me.png" alt="Taught to me: videos by month, each with the trick and the person who taught it"></picture>
+    <div>
+      <h2>Taught to me</h2>
+      <p class="m">Film the person who teaches you. The video stays with the trick and their name, so you find it again months later.</p>
+    </div>
+  </section>
 
   <section class="mac setup">
     <h2>Set it up on a Mac</h2>
@@ -114,7 +124,7 @@ addEventListener('hashchange', show);
   </section>
 </main>
 <footer>
-  <p>Your videos stay where they are: Diabord never uploads, edits or deletes them. The videos and people in the picture are made up.</p>
+  <p>Your videos stay where they are: Diabord never uploads, edits or deletes them. Mei, Jun and Noa in the pictures are made up, and their videos are drawn. The tutorials are real, by <a href="https://www.youtube.com/@diaboloclassroom">Diabolo Classroom 閃鈴教室</a>. Diabord only links to them and isn’t connected to the channel.</p>
   <a href="https://github.com/robertwchen/diabord-app#questions">Questions</a>
   <a href="https://github.com/robertwchen/diabord-app/blob/main/docs/privacy.md">Privacy</a>
   <a href="https://github.com/robertwchen/diabord-app/issues/new">Something is wrong</a>

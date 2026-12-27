@@ -14,7 +14,10 @@ Windows 10 or 11, 180 MB. Finds your videos in your folders and in iCloud Photos
 
 Free, no account, no ads. To tell someone about it, send them [robertwchen.github.io/diabord-app](https://robertwchen.github.io/diabord-app/): that page offers the right download by itself.
 
-![Working on: a short list of tricks, each with a picture from its video](docs/working-on.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/working-on-dark.png">
+  <img src="docs/working-on.png" alt="Working on: a short list of tricks with their tutorials, and what’s up next">
+</picture>
 
 ## Set it up on a Mac
 
@@ -43,9 +46,12 @@ Are your videos only on your phone?
 - **Tricks**: a 2D roadmap with 41 video tutorials, in English and Chinese, and your own tricks.
 - **Learned**: what you’ve ticked off.
 
-![Videos in the dark theme, by month, with the trick and the person who taught it](docs/videos-dark.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/taught-to-me-dark.png">
+  <img src="docs/taught-to-me.png" alt="Taught to me: videos by month, each with the trick and the person who taught it">
+</picture>
 
-The people and videos in these pictures are made up.
+The tutorials in these pictures are real, by Diabolo Classroom. Mei, Jun and Noa are made up, and their videos are drawn.
 
 ## Questions
 

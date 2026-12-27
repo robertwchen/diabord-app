@@ -2,17 +2,9 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { scene } from './scenes.js';
 
-/** A made-up practice video: someone with two sticks, a string and a diabolo. */
-const player = (n) => {
-  const x = 41 + (n % 9), up = n % 26, left = 58 - (n % 7), right = 55 + (n % 6);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 120" preserveAspectRatio="xMidYMid slice"><path fill="hsl(${[150, 215, 35, 95, 240][n % 5]} 10% ${46 + (n % 8)}%)" d="M0 0h90v120H0z"/><path fill="#000" fill-opacity=".2" d="M0 92h90v28H0z"/>
-    <g fill="none" stroke="#1f2226" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="6.4" d="M${x} 47v23"/><path stroke-width="4.4" d="M${x} 70l-5 32M${x} 70l6 32"/><path stroke-width="3.2" d="M${x} 48L${x - 11} 61M${x} 48L${x + 11} 60"/></g><circle cx="${x}" cy="37.5" r="5.4" fill="#1f2226"/>
-    <path d="M${x - 11} 61L${x - 20} ${left - 7}M${x + 11} 60L${x + 20} ${right - 7}" stroke="#efe9df" stroke-width="1.5" stroke-linecap="round"/><path d="M${x - 20} ${left - 7}L${x} ${88 - up}L${x + 20} ${right - 7}" fill="none" stroke="#fff" stroke-width=".7"/>
-    <path transform="translate(${x} ${87 - up}) rotate(${(n % 24) - 12})" fill="#c7b3ee" d="M-6-4.4Q-1.6-3.6-1-.9v1.8Q-1.6 3.6-6 4.4zM6-4.4Q1.6-3.6 1-.9v1.8Q1.6 3.6 6 4.4z"/></svg>`;
-};
-
-export async function fakePhotos({ days = {}, access = 'authorized', sample } = {}) {
+export async function fakePhotos({ days = {}, access = 'authorized', sample, looks = {} } = {}) {
   const token = 'test-token', album = [], log = [];
   const state = { access, album, log, days };
   const server = http.createServer(async (q, s) => {
@@ -33,7 +25,7 @@ export async function fakePhotos({ days = {}, access = 'authorized', sample } = 
     if (u.pathname === '/album/add' && q.method === 'POST') { if (!album.includes(id)) album.push(id); return json({ videos: album }); }
     const hue = [...(id ?? '')].reduce((n, c) => n + c.charCodeAt(0) * 37, 0) % 360;
     if (u.pathname === '/thumb' && state.noThumb?.includes(id)) return json({ error: 'no thumbnail' }, 502);
-    if (u.pathname === '/thumb') { s.writeHead(200, { 'Content-Type': 'image/svg+xml' }); return s.end(player(hue)); }
+    if (u.pathname === '/thumb') { s.writeHead(200, { 'Content-Type': 'image/svg+xml' }); return s.end(scene(hue, looks[id])); }
     if (u.pathname === '/video' && state.slow?.[id]) await state.slow[id]; // Pretends the video is still coming from iCloud.
     if (u.pathname === '/video' && state.broken?.includes(id)) return json({ error: 'not in iCloud' }, 502);
     if (u.pathname === '/video' && sample) {

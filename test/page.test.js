@@ -35,5 +35,8 @@ test('every picture and every place on the page is there', () => {
     else if (!link.startsWith('http')) assert.ok(fs.existsSync(path.join(docs, link)), link);
     else if (link.includes('/blob/main/')) assert.ok(fs.existsSync(path.join(docs, '..', link.split('/blob/main/')[1])), link);
   }
+  const pictures = (text) => [...text.matchAll(/(?:src|srcset)="(?:docs\/)?([\w-]+\.png)"/g)].map((m) => m[1]).filter((f) => f !== 'icon.png'), wanted = ['working-on-dark.png', 'working-on.png', 'taught-to-me-dark.png', 'taught-to-me.png'];
+  for (const [name, text] of [['page', page], ['README', readme]]) assert.deepEqual(pictures(text), wanted, name);
+  for (const f of wanted) assert.ok(fs.existsSync(path.join(docs, f)), f);
   assert.ok(fs.existsSync(path.join(docs, /diabord-app\/([\w-]+\.png)/.exec(page)[1])), 'the picture in a message');
 });
